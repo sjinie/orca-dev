@@ -1,0 +1,100 @@
+# Third-party notices
+
+orca-dev의 일부 절차와 문장은 아래 MIT 라이선스 저장소의 스킬을 번역하고 orca-dev의 구조에 맞게 고쳐 쓴 것이다. orca-dev는 이 스킬들을 실행 중에 부르지 않는다. 필요한 내용을 옮겨 왔으므로 이 파일이 의존성 대신 출처를 남긴다.
+
+| orca-dev 파일 | 가져온 것 | 원본 |
+|---|---|---|
+| `stages/1-define.md` | 결정 트리와 라운드 단위 인터뷰 | mattpocock/skills `grilling` |
+| `references/domain-docs.md` | 용어집과 ADR의 형식, 쓰는 조건, 인터뷰 중 모델링 | mattpocock/skills `domain-modeling`, `setup-matt-pocock-skills/domain.md` |
+| `stages/0-init.md` | 도메인 문서 배치의 기본값 | mattpocock/skills `setup-matt-pocock-skills` |
+| `stages/0-init.md`, `project.template.md` | 묻기 전에 읽기, 기본값이 있는 질문, 바닥 기준, 수치 기본값 | addyosmani/agent-skills `constraint-driven-development` |
+| `stages/2-plan.md` | 의존 관계, 수직 자르기, Task 형식과 크기 | addyosmani/agent-skills `planning-and-task-breakdown`, `incremental-implementation` |
+| `stages/2-plan.md`, `references/design-alternatives.md` | 형태 두 가지 비교, 대안 설계 비교(틀, 후보, 바탕 고르기, 옮겨 붙이기) | backnotprop/pstack `architect`, `arena` |
+| `roles/worker.md` | 조금씩 구현하는 규칙, 테스트 먼저, 단계를 건너뛰는 핑계와 실제 | addyosmani/agent-skills `incremental-implementation`, `test-driven-development` |
+| `roles/reviewer.md` | 증명 규칙, 동작 추적, 명세 대조, 테스트 뒤집기 실험, 영향 범위 | backnotprop/pstack `interrogate`, `how`, `blast-radius`; mattpocock/skills `code-review`; addyosmani/agent-skills `code-review-and-quality` |
+| `stages/5-review.md` | 다섯 관점의 검토, 코드 냄새 목록 | addyosmani/agent-skills `code-review-and-quality`; mattpocock/skills `code-review` |
+| `stages/6-ship.md` | PR 본문의 요약, 증거, 병합 위험 구성. 에이전트가 읽는 기록 쓰기 | mattpocock/skills `pr`, `writing-for-agents` |
+
+## mattpocock/skills
+
+https://github.com/mattpocock/skills
+
+```text
+MIT License
+
+Copyright (c) 2026 Matt Pocock
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## addyosmani/agent-skills
+
+https://github.com/addyosmani/agent-skills
+
+```text
+MIT License
+
+Copyright (c) 2025 Addy Osmani
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## backnotprop/pstack
+
+https://github.com/backnotprop/pstack
+
+```text
+MIT License
+
+Copyright (c) 2026 Lauren Tan
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
