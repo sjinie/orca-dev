@@ -10,7 +10,7 @@ orca-dev의 일부 절차와 문장은 아래 MIT 라이선스 저장소의 스�
 | `stages/0-init.md`, `project.template.md` | 묻기 전에 읽기, 기본값이 있는 질문, 바닥 기준, 수치 기본값 | addyosmani/agent-skills `constraint-driven-development` |
 | `stages/2-plan.md` | 의존 관계, 수직 자르기, Task 형식과 크기 | addyosmani/agent-skills `planning-and-task-breakdown`, `incremental-implementation` |
 | `stages/2-plan.md`, `references/design-alternatives.md` | 형태 두 가지 비교, 대안 설계 비교(틀, 후보, 바탕 고르기, 옮겨 붙이기) | backnotprop/pstack `architect`, `arena` |
-| `roles/worker.md` | 조금씩 구현하는 규칙, 테스트 먼저, 단계를 건너뛰는 핑계와 실제 | addyosmani/agent-skills `incremental-implementation`, `test-driven-development` |
+| `roles/worker.md`, `SKILL.md`의 커밋 | 조금씩 구현하고 조각마다 커밋하는 규칙, 테스트 먼저, 단계를 건너뛰는 핑계와 실제 | addyosmani/agent-skills `incremental-implementation`, `test-driven-development` |
 | `roles/reviewer.md` | 증명 규칙, 동작 추적, 명세 대조, 테스트 뒤집기 실험, 영향 범위 | backnotprop/pstack `interrogate`, `how`, `blast-radius`; mattpocock/skills `code-review`; addyosmani/agent-skills `code-review-and-quality` |
 | `stages/5-review.md` | 다섯 관점의 검토, 코드 냄새 목록 | addyosmani/agent-skills `code-review-and-quality`; mattpocock/skills `code-review` |
 | `stages/6-ship.md` | PR 본문의 요약, 증거, 병합 위험 구성. 에이전트가 읽는 기록 쓰기 | mattpocock/skills `pr`, `writing-for-agents` |
