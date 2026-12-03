@@ -60,11 +60,11 @@
 
 ## 명령으로 확인
 
-앱을 띄운 뒤 돌린다. 같은 결과가 나오도록 버전을 고정한다.
+앱을 로컬로 띄운 뒤 그 주소(`http://localhost:<포트>/<경로>`)에 대해 돌린다. 배포된 주소에는 돌리지 않는다. 같은 결과가 나오도록 버전을 고정한다.
 
 ```bash
-npx --yes @axe-core/cli@4.13.0 <url> --exit
-npx --yes pa11y@9.1.1 <url>
+npx --yes @axe-core/cli@4.13.0 http://localhost:<포트>/<경로> --exit
+npx --yes pa11y@9.1.1 http://localhost:<포트>/<경로>
 ```
 
 critical, serious 위반은 차단, moderate 이하는 사소로 다룬다.
