@@ -16,6 +16,7 @@
 - **수준을 적는다.** Worker의 테스트 규칙이 수준에 따라 다르다.
 - **수락 기준과 맡은 완료 기준은 `plan.md`에서 글자 그대로 옮긴다.**
 - **Worker의 Task면 결정 기록의 경로를 적는다.** `docs/orca-dev/runs/<Run>/decisions/<루프>-<Task>.md`. 띄우기 전에 `decision-log.template.md`를 복사해 이 경로에 만들어 두고, 제목 줄의 루프와 Task를 채운다. Worker는 구현하면서 이 파일을 채운다. 이 파일은 Worker가 자기 커밋에 함께 넣으므로, 당신이 미리 커밋하지 않는다.
+- **분야 문서를 적는다.** Task의 "분야"마다 그 문서의 절대 경로(이 스킬 폴더의 `references/domains/<파일>`)를 적는다. Worker는 각 문서의 `## 구현할 때` 절만 읽는다. "디버깅"이면 `references/debugging.md`의 절대 경로를 적는다.
 - **Run 이름과 Task 번호를 적는다.** Worker가 커밋 메시지의 `Run:`, `Task: <루프>-<Task>` 줄에 그대로 쓴다.
 - 앞 루프에서 생긴 것 중 이번 Task에 필요한 것(만들어진 것의 위치, 주의점)은 지시서에 적는다. Worker는 루프마다 새로 뜨므로 앞 루프를 모른다.
 
