@@ -155,7 +155,7 @@ Run 밖: PR 리뷰(독립 세션, Orca Bot 등) → 사용자 승인과 병합 �
 
 - **Orca** — 여러 코딩 에이전트 CLI를 병렬 실행하는 데스크톱 앱. 이 스킬은 Orca 안에서 실행합니다.
 - **Orca의 `orchestration` 스킬** — 워커를 띄우고, 메시지를 보내고, 결과를 받는 일은 모두 이 스킬에 맡깁니다. Orca가 버전마다 명령을 바꿀 수 있어서 orca-dev는 명령을 직접 적지 않습니다. orca-dev가 의존하는 유일한 외부 스킬입니다.
-- **둘 이상의 프로바이더 에이전트 CLI** — Reviewer를 Orchestrator, Worker와 다른 프로바이더로 두려면 최소 두 프로바이더가 필요합니다. Researcher 역할에는 웹 검색이 되는 에이전트가 필요합니다. Reviewer는 커밋할 수 있어야 하고, 그럴 수 없는 환경이면 Orchestrator가 대신 커밋합니다.
+- **둘 이상의 프로바이더 에이전트 CLI** — Reviewer를 Orchestrator, Worker와 다른 프로바이더로 두려면 최소 두 프로바이더가 필요합니다. Researcher 역할에는 웹 검색이 되는 에이전트가 필요합니다. Worker와 Utility는 워크트리의 git 데이터에 써서 커밋할 수 있어야 하고, 그럴 수 없는 환경이면 Orchestrator가 완료 보고를 받아 Task마다 대신 커밋합니다. Reviewer는 커밋하지 않습니다.
 
 ## 설치
 
