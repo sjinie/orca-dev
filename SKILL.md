@@ -71,7 +71,7 @@ description: 목표 하나를 정의(Define) → 설계·계획(Plan) → 구현
 | 2-1. 계획 리뷰 | 받는다 | 받는다. 버린 대안과 그 이유까지 검토한다 |
 | 3. 구현 | Worker 1~2. 같은 Task 안에서 테스트를 먼저 쓰고 구현한다 | Worker 2 병렬, 가능하면 서로 다른 프로바이더. 테스트 Task를 다른 Worker가 먼저 쓰고, 구현 Worker는 테스트를 고치지 못한다 |
 | 4. 검증 | 기계적 검사, 두 단계 리뷰 | 여기에 영향 범위 분석: diff 밖에서 깨지는 곳을 찾고, 안전하다는 근거를 실행으로 증명한다 |
-| 5. 검토 | 실행으로 완료 기준 확인, 의도, 구조, UI면 디자인과 UX | 여기에 ADR 대조와 Run 전체의 영향 범위 |
+| 5. 검토 | 리뷰가 증명하지 못한 완료 기준만 실행해 확인, 의도, 구조, UI면 디자인과 UX | 여기에 분야 재확인, ADR 대조, Run 전체의 영향 범위 |
 | 6. 마무리 | 기록, PR | 여기에 용어집과 ADR 확정 |
 
 단계 문서에서 `[Hard]`로 표시된 절과 Hard 전용 참조 문서는 Hard일 때만 읽는다.
@@ -92,7 +92,7 @@ description: 목표 하나를 정의(Define) → 설계·계획(Plan) → 구현
 |---|---|---|---|---|
 | Coordinator | 고성능 | medium | 정의와 설계가 틀리면 전부 틀린다. 조율 자체는 가벼워서 Effort는 중간이면 된다. | 이 파일 |
 | Worker (2개 병렬) | 가성비 | medium | 토큰을 가장 많이 쓰는 자리. 고성능을 쓰면 한도가 먼저 바닥난다. | roles/worker.md |
-| Reviewer | 가성비 | high | 호출 횟수가 적고 놓치면 대가가 크다. 등급은 가성비로 두고 Effort를 높인다. | roles/reviewer.md |
+| Reviewer | 가성비 | medium, Hard면 high | 진행을 막을 문제를 놓치지 않는 것이 일이다. Effort를 높이면 사소한 지적이 늘어 검증이 길어지므로, 놓치면 대가가 큰 Hard에서만 높인다. | roles/reviewer.md |
 | Researcher | 경량 | high | 웹 검색, 구조 인덱싱, 파일 탐색처럼 읽고 정리하는 일이라 큰 모델의 이득이 작다. | roles/researcher.md |
 | Documenter | 경량 | medium | 이미 정해진 내용을 사람이 읽기 좋게 쓰는 일이다. | roles/documenter.md |
 | Utility | 경량 | medium | 이름 변경, 폴더 이동, 보일러플레이트, 단순 인덱싱처럼 세부 구현이 필요 없는 일만 맡는다. | roles/utility.md |
