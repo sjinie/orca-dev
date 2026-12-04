@@ -1,6 +1,6 @@
 # 프로젝트 기준
 
-프로젝트 셋업 단계에서 Orchestrator가 사용자와 정한다. 모든 Run의 Orchestrator, Worker, Reviewer가 읽는다. 사용자가 언제든 직접 고칠 수 있다. 다만 변경을 통과시키려고 기준을 낮추지 않는다.
+프로젝트 셋업 단계에서 Coordinator가 사용자와 정한다. 모든 Run의 Coordinator, Worker, Reviewer가 읽는다. 사용자가 언제든 직접 고칠 수 있다. 다만 변경을 통과시키려고 기준을 낮추지 않는다.
 
 설정 파일과 스크립트에서 바로 알 수 있는 것은 다시 적지 않고 위치만 가리킨다.
 
