@@ -1,6 +1,6 @@
 # 디버깅
 
-버그를 고치는 Run, 원인을 모르는 실패, 같은 Task가 두 번 실패했을 때 읽는다. Orchestrator는 전체를 읽는다. Worker는 "원칙"과 "절차"를 읽고, 진단 Task면 "orca-dev에서 쓰는 곳"의 진단 Task 항목도 읽는다.
+버그를 고치는 Run, 원인을 모르는 실패, 같은 Task가 두 번 실패했을 때 읽는다. Coordinator는 전체를 읽는다. Worker는 "원칙"과 "절차"를 읽고, 진단 Task면 "orca-dev에서 쓰는 곳"의 진단 Task 항목도 읽는다.
 
 ## 원칙
 
