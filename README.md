@@ -186,7 +186,7 @@ ln -s ../../.agents/skills/orca-dev ~/.claude/skills/orca-dev
    /orca-dev <만들 기능>
    ```
 
-3. **프로젝트에 처음 쓰면 프로젝트 셋업부터 합니다.** Coordinator가 저장소를 읽고 명령, 코드 스타일, 경계, 품질 기준의 초안을 보여 줍니다. 역할별 에이전트·모델 ID·Effort는 스킬이 정해 두지 않습니다. Coordinator가 설치된 에이전트 CLI와 모델 목록을 조회해 보여 주고, 사용자가 대화하며 역할마다 고릅니다. 확정된 내용은 `docs/orca-dev/project.md`와 `docs/orca-dev/roles.md`에 저장되고, 다음 Run부터는 이 단계를 건너뜁니다.
+3. **프로젝트에 처음 쓰면 프로젝트 셋업부터 합니다.** Coordinator가 저장소를 읽고 명령, 코드 스타일, 경계, 품질 기준의 초안을 보여 줍니다. 역할별 에이전트·모델 ID·Effort는 스킬이 정해 두지 않습니다. Coordinator가 설치된 에이전트 CLI와 모델 목록을 조회해 보여 주고, 사용자가 대화하며 역할마다 고릅니다. 프로젝트 기준은 `docs/orca-dev/project.md`에 저장해 커밋합니다. Role 명세(`roles.md`)는 사용자마다 달라 저장소에 올리지 않고 git 공용 폴더에 저장합니다. 모든 워크트리가 그 파일 하나를 읽습니다. 다음 Run부터는 이 단계를 건너뜁니다.
 4. 정의부터 마무리까지 진행합니다. 사용자가 개입하는 지점은 인터뷰와 명세·수준 승인, 워커나 리뷰어가 막혔을 때의 결정입니다. 루프가 끝날 때마다 Coordinator가 진행 상황을 짧게 알립니다.
 5. **PR이 만들어지면 Run 밖에서 리뷰합니다.** 별도 세션(Orca Bot 등)에서 PR을 리뷰하고, 사용자가 승인해 병합합니다. 배포는 병합 뒤 프로젝트의 CI/CD가 맡습니다.
 6. **다음 목표는 새 세션에서 시작합니다.** 새 Coordinator가 이전 Run의 기록을 읽고 이어갑니다.
@@ -198,7 +198,6 @@ ln -s ../../.agents/skills/orca-dev ~/.claude/skills/orca-dev
 ```text
 docs/orca-dev/
   project.md             프로젝트 기준: 명령, 코드 스타일, 경계, 품질 기준
-  roles.md               Role 명세
   runs/
     <번호>-<이름>/        Run 하나
       spec.md            정의: 목표, 하지 않을 것, 완료 기준, 제약, 수준
@@ -210,7 +209,12 @@ docs/orca-dev/
       evidence/          검토 단계의 실행 증거
       record.md          Run 기록. 루프마다 덧붙이고, 다음 Run이 읽는다
 GLOSSARY.md, docs/adr/   용어집과 설계 결정 기록. 처음 쓸 일이 생길 때 만든다
+
+<git 공용 폴더>/orca-dev/
+  roles.md               Role 명세. 사용자마다 달라 저장소에 올리지 않는다
 ```
+
+Role 명세는 `git rev-parse --git-common-dir`가 가리키는 폴더에 저장합니다. 이 저장소의 모든 워크트리가 같은 파일을 읽고, git이 추적하지 않는 곳이라 원격에 올라가지 않습니다.
 
 ## 파일 구성
 
@@ -244,7 +248,7 @@ roles/
   documenter.md           Documenter의 When to Use와 기본 시스템 프롬프트
   utility.md              Utility가 맡을 수 있는 작업과 기본 시스템 프롬프트
 project.template.md       docs/orca-dev/project.md의 형식
-roles.template.md         docs/orca-dev/roles.md의 형식
+roles.template.md         Role 명세(roles.md)의 형식
 decision-log.template.md  Worker 결정 기록의 형식
 record.template.md        Run 기록의 형식
 THIRD_PARTY_NOTICES.md    옮겨 온 내용의 출처와 라이선스
@@ -259,7 +263,7 @@ THIRD_PARTY_NOTICES.md    옮겨 온 내용의 출처와 라이선스
 ### 모델 이름을 적지 않고 사용자에게 되묻는다
 
 - **시행착오:** 처음에는 역할마다 특정 프로바이더와 모델을 스킬에 적었습니다. 모델은 계속 새로 나오고, 사용자마다 구독한 요금제와 설치한 에이전트 CLI가 다릅니다. 이름을 적어 두면 모델이 바뀔 때마다 스킬을 고쳐야 합니다.
-- **결정:** 스킬은 역할마다 맞는 등급(고성능, 가성비, 경량)과 Effort를 힌트로만 적습니다. 요청에 Role 명세가 없으면 Coordinator가 사용자에게 되물어 역할별 에이전트, 모델 ID, Effort, When to Use, 프롬프트를 정하고 프로젝트의 `docs/orca-dev/roles.md`에 저장합니다.
+- **결정:** 스킬은 역할마다 맞는 등급(고성능, 가성비, 경량)과 Effort를 힌트로만 적습니다. 요청에 Role 명세가 없으면 Coordinator가 사용자에게 되물어 역할별 에이전트, 모델 ID, Effort, When to Use, 프롬프트를 정하고 Role 명세(`roles.md`)에 저장합니다.
 - **이유:** 어떤 역할에 어느 수준의 모델이 필요한지는 오래 유지되지만, 그 수준에 해당하는 모델이 무엇인지는 금방 바뀝니다. 바뀌는 것은 프로젝트 쪽 파일에 두어 사용자가 언제든 직접 고칠 수 있게 했습니다.
 
 ### 워커마다 워크트리를 나누지 않고, 검증은 루프마다 한 번

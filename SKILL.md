@@ -97,7 +97,7 @@ description: 목표 하나를 정의(Define) → 설계·계획(Plan) → 구현
 | Documenter | 경량 | medium | 이미 정해진 내용을 사람이 읽기 좋게 쓰는 일이다. | roles/documenter.md |
 | Utility | 경량 | medium | 이름 변경, 폴더 이동, 보일러플레이트, 단순 인덱싱처럼 세부 구현이 필요 없는 일만 맡는다. | roles/utility.md |
 
-등급과 Effort는 힌트다. 이 스킬이 정해 둔 값이 아니다. 실제 에이전트, 모델 ID, Effort는 프로젝트 셋업에서 사용자가 당신과 대화하며 정해 `docs/orca-dev/roles.md`에 적는다. **워커를 띄울 때 쓰는 값은 모두 `roles.md`에서 온다.** 이 표나 `roles/` 아래 문서의 힌트가 `roles.md`와 다르면 `roles.md`를 따른다. 힌트에 맞추려고 사용자가 정한 값을 바꾸지 않는다.
+등급과 Effort는 힌트다. 이 스킬이 정해 둔 값이 아니다. 실제 에이전트, 모델 ID, Effort는 프로젝트 셋업에서 사용자가 당신과 대화하며 정해 Role 명세(`roles.md`)에 적는다. **워커를 띄울 때 쓰는 값은 모두 `roles.md`에서 온다.** 이 표나 `roles/` 아래 문서의 힌트가 `roles.md`와 다르면 `roles.md`를 따른다. 힌트에 맞추려고 사용자가 정한 값을 바꾸지 않는다.
 
 ### 프로바이더 배치 원칙
 
@@ -110,7 +110,13 @@ description: 목표 하나를 정의(Define) → 설계·계획(Plan) → 구현
 순서대로 확인한다.
 
 1. **Orca와 `orchestration` 스킬.** 둘 중 하나라도 없으면 진행할 수 없다. 사용자에게 알리고 멈춘다. 혼자서 전부 구현하는 것으로 대신하지 않는다. 이 스킬이 의존하는 외부 스킬은 `orchestration` 하나뿐이다.
-2. **프로젝트 셋업.** 프로젝트에 `docs/orca-dev/project.md`나 `docs/orca-dev/roles.md`가 없으면 `stages/0-init.md`를 읽고 0단계부터 한다. 둘 다 있으면 0단계를 건너뛰고 두 파일을 읽는다. `roles.md`가 있어도 이번 Run에 쓸 역할의 에이전트나 모델 ID가 비어 있으면, `references/role-setup.md`로 비어 있는 역할만 정한 뒤 진행한다. 사용자가 Role 명세를 다시 정하자고 하면 같은 문서의 "다시 정할 때"를 따른다. Role 명세가 사용자의 요청에 들어 있으면 그것을 쓴다.
+2. **프로젝트 셋업.** `docs/orca-dev/project.md`와 Role 명세(`roles.md`)가 있는지 본다. `roles.md`의 위치는 아래 "Role 명세의 위치"를 따른다. 그 경로에 없고 저장소 안에 예전 방식의 `docs/orca-dev/roles.md`가 있으면 같은 절의 "예전 방식의 파일"을 따른다.
+   - 둘 다 없으면 `stages/0-init.md`를 읽고 0단계부터 한다.
+   - `project.md`만 있으면 다른 사람이 셋업한 저장소다. `project.md`를 읽고, `references/role-setup.md`로 Role 명세만 정한다.
+   - `roles.md`만 있으면 0단계에서 `project.md`만 만든다.
+   - 둘 다 있으면 0단계를 건너뛰고 두 파일을 읽는다.
+
+   `roles.md`가 있어도 이번 Run에 쓸 역할의 에이전트나 모델 ID가 비어 있으면, `references/role-setup.md`로 비어 있는 역할만 정한 뒤 진행한다. 사용자가 Role 명세를 다시 정하자고 하면 같은 문서의 "다시 정할 때"를 따른다. Role 명세가 사용자의 요청에 들어 있으면 그것을 쓴다.
 3. **이전 Run의 기록.** `docs/orca-dev/runs/` 아래에 이전 Run이 있으면, 이번 일과 이어지는 Run의 `record.md`를 읽는다. 어느 것이 이어지는지 모르면 가장 최근 것을 읽고 사용자에게 확인한다. 이전 Run의 명세, 계획, 지시서, 리뷰 보고서는 기록이 가리킬 때만 연다.
    - 기록의 결과가 "진행 중"이면 끝나지 않은 Run이다. 새로 시작하지 말고, 기록과 그 Run의 `spec.md`, `plan.md`를 읽고 마지막으로 끝난 단계 다음부터 이어간다.
 4. **이번 Run의 브랜치.** 이 워크트리가 이번 Run을 위한 브랜치 위에 있는지 확인한다. 기본 브랜치 위에 있으면 사용자에게 알리고 새 브랜치에서 시작한다.
@@ -144,7 +150,6 @@ description: 목표 하나를 정의(Define) → 설계·계획(Plan) → 구현
 ```text
 docs/orca-dev/
   project.md             프로젝트 기준: 명령, 코드 스타일, 경계, 품질 기준 (0단계)
-  roles.md               Role 명세 (0단계)
   runs/
     <번호>-<이름>/        Run 하나
       spec.md            정의: 목표, 하지 않을 것, 완료 기준, 제약, 수준
@@ -156,7 +161,48 @@ docs/orca-dev/
       evidence/          검토 단계의 실행 증거: 명령 출력, 화면 캡처
       record.md          Run 기록. 루프마다 덧붙이고, 다음 Run이 읽는다
 GLOSSARY.md, docs/adr/   용어집과 설계 결정 기록. 위치는 project.md를 따르고, 처음 쓸 일이 생길 때 만든다
+
+<git 공용 폴더>/orca-dev/
+  roles.md               Role 명세 (0단계). 저장소 밖에 있고 커밋하지 않는다
 ```
+
+### Role 명세의 위치
+
+Role 명세는 사용자마다 다르다. 구독한 요금제와 설치한 에이전트 CLI가 사람마다 다르기 때문이다. 그래서 저장소에 커밋하지 않고, 이 저장소의 git 공용 폴더에 둔다.
+
+```bash
+echo "$(git rev-parse --path-format=absolute --git-common-dir)/orca-dev/roles.md"
+```
+
+- 이 저장소의 모든 워크트리에서 같은 경로가 나온다. Run마다 워크트리가 달라도 Role 명세는 하나다.
+- git이 추적하지 않는 곳이라 커밋도 푸시도 되지 않는다. `.gitignore`를 고칠 필요가 없다.
+- 읽는 것은 당신뿐이다. 워커는 지시서만 읽는다.
+- 저장소를 새로 클론하면 없다. 그때는 Role 명세만 다시 정한다.
+
+**저장하는 방법.** 작업 폴더의 파일을 고칠 수 있어도 git 공용 폴더에는 쓰지 못하는 환경이 있다. 그래서 쓰기 전에 확인한다.
+
+1. **쓸 수 있는지 확인한다.**
+
+   ```bash
+   d="$(git rev-parse --path-format=absolute --git-common-dir)/orca-dev"
+   mkdir -p "$d" && t="$(mktemp "$d/.write-test.XXXXXX")" && rm "$t" && echo writable
+   ```
+
+2. **쓸 수 있으면** `roles.md`를 그 폴더에 직접 쓴다.
+3. **막혔으면 사용자가 옮긴다.** 권한을 우회하려 하지 않는다. 내용을 당신이 쓸 수 있는 임시 위치(시스템 임시 폴더, 안 되면 작업 폴더의 `roles.md.tmp`)에 쓰고, 사용자에게 아래 명령을 경로를 채워 보여 주며 직접 실행해 달라고 한다. 답을 기다린다.
+
+   ```bash
+   mkdir -p "<git 공용 폴더>/orca-dev" && mv "<임시 파일>" "<git 공용 폴더>/orca-dev/roles.md"
+   ```
+
+   작업 폴더에 임시 파일을 썼다면, 사용자가 옮긴 뒤 `git status --porcelain`에 그 파일이 남아 있지 않은지 본다. 이 파일은 커밋하지 않는다.
+4. **저장한 뒤에는 그 경로에서 다시 읽어 확인한다.** 읽은 내용이 정한 내용과 같아야 저장된 것이다. 읽을 수 없으면 사용자에게 그 경로의 읽기 권한을 요청하고 멈춘다. 다른 위치를 Role 명세로 삼지 않는다. 위치가 둘이 되면 워크트리마다 다른 명세를 읽게 된다.
+
+**예전 방식의 파일.** 저장소 안에 `docs/orca-dev/roles.md`가 있으면 예전에 커밋된 것이다.
+
+- 사용자에게 알리고, 승인받으면 그 내용을 위 "저장하는 방법"대로 옮긴다.
+- **새 경로에서 읽어 내용이 같은 것을 확인한 뒤에만** `git rm`으로 저장소의 파일을 지우고 커밋한다. 확인 전에는 지우지 않는다.
+- 사용자가 옮기기를 미루거나 저장이 아직 막혀 있으면, 이번 Run은 저장소의 파일을 Role 명세로 쓴다. 그렇게 했다는 것을 사용자에게 알리고 Run 기록의 "남은 일"에 적는다. 새 경로에 파일이 있으면 언제나 그쪽이 우선이다.
 
 템플릿: `project.template.md`, `roles.template.md`, `decision-log.template.md`, `record.template.md`.
 
