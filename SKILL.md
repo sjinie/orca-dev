@@ -185,7 +185,7 @@ echo "$(git rev-parse --path-format=absolute --git-common-dir)/orca-dev/roles.md
 
    ```bash
    d="$(git rev-parse --path-format=absolute --git-common-dir)/orca-dev"
-   mkdir -p "$d" && touch "$d/.write-test" && rm "$d/.write-test" && echo writable
+   mkdir -p "$d" && t="$(mktemp "$d/.write-test.XXXXXX")" && rm "$t" && echo writable
    ```
 
 2. **쓸 수 있으면** `roles.md`를 그 폴더에 직접 쓴다.
