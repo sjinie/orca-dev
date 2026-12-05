@@ -1,6 +1,6 @@
 # 0. 프로젝트 셋업
 
-프로젝트에 orca-dev를 처음 쓸 때 한 번만 한다. `docs/orca-dev/project.md`와 `docs/orca-dev/roles.md`가 이미 있으면 이 단계를 건너뛴다.
+프로젝트에 orca-dev를 처음 쓸 때 한 번만 한다. `docs/orca-dev/project.md`와 Role 명세(`roles.md`)가 이미 있으면 이 단계를 건너뛴다. 하나만 있으면 없는 것만 만든다. `project.md`는 저장소에 커밋해 함께 쓰고, `roles.md`는 사용자마다 달라 저장소 밖에 둔다. 위치는 `SKILL.md`의 "Role 명세의 위치"를 따른다.
 
 여기서 정하는 것은 모든 Run이 공통으로 따르는 기준이다. 명령, 코드 스타일, 경계, 품질 기준, 도메인 문서의 위치, 역할별 모델이다. Run마다 다시 정하지 않으므로, 정의 단계는 이번 Run에만 해당하는 것에 집중할 수 있다.
 
@@ -81,10 +81,10 @@
 
 - `project.template.md`의 형식으로 `docs/orca-dev/project.md` 초안을 쓴다. 사용자에게 보여 주고 고치게 한다.
   - **환경에서 바로 알 수 있는 것은 다시 적지 않는다.** 설정 파일과 스크립트가 이미 말하는 규칙은 위치만 가리킨다. 다시 적은 사본은 원본이 바뀌면 틀린 문서가 된다. 적을 것은 설정에 없는 규칙, 선택의 이유, 어떤 설정에도 드러나지 않는 함정이다.
-- `roles.template.md`의 형식으로 `docs/orca-dev/roles.md`를 쓴다.
+- `roles.template.md`의 형식으로 `roles.md`를 쓴다. 저장소 안이 아니라 `SKILL.md`의 "Role 명세의 위치"가 알려 주는 경로에 쓴다. 폴더가 없으면 만든다.
 - 용어집과 ADR 파일은 지금 만들지 않는다. 처음 쓸 일이 생길 때 만든다.
-- 승인되면 두 파일을 커밋한다.
+- 승인되면 `project.md`를 커밋한다. `roles.md`는 커밋하지 않는다. 사용자가 나중에 직접 고칠 수 있게 저장한 경로를 알려 준다.
 
 ## 종료 조건
 
-사용자가 `project.md`와 `roles.md`를 승인하고 커밋됨. 이어서 `stages/1-define.md`로 간다.
+사용자가 `project.md`와 `roles.md`를 승인했고, `project.md`는 커밋되고 `roles.md`는 git 공용 폴더에 저장됨. 이어서 `stages/1-define.md`로 간다.
