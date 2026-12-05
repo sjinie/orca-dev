@@ -110,7 +110,7 @@ description: 목표 하나를 정의(Define) → 설계·계획(Plan) → 구현
 순서대로 확인한다.
 
 1. **Orca와 `orchestration` 스킬.** 둘 중 하나라도 없으면 진행할 수 없다. 사용자에게 알리고 멈춘다. 혼자서 전부 구현하는 것으로 대신하지 않는다. 이 스킬이 의존하는 외부 스킬은 `orchestration` 하나뿐이다.
-2. **프로젝트 셋업.** `docs/orca-dev/project.md`와 Role 명세(`roles.md`)가 있는지 본다. `roles.md`의 위치는 아래 "Role 명세의 위치"를 따른다. 저장소 안에서 찾지 않는다.
+2. **프로젝트 셋업.** `docs/orca-dev/project.md`와 Role 명세(`roles.md`)가 있는지 본다. `roles.md`의 위치는 아래 "Role 명세의 위치"를 따른다. 그 경로에 없고 저장소 안에 예전 방식의 `docs/orca-dev/roles.md`가 있으면 같은 절의 "예전 방식의 파일"을 따른다.
    - 둘 다 없으면 `stages/0-init.md`를 읽고 0단계부터 한다.
    - `project.md`만 있으면 다른 사람이 셋업한 저장소다. `project.md`를 읽고, `references/role-setup.md`로 Role 명세만 정한다.
    - `roles.md`만 있으면 0단계에서 `project.md`만 만든다.
@@ -178,7 +178,31 @@ echo "$(git rev-parse --path-format=absolute --git-common-dir)/orca-dev/roles.md
 - git이 추적하지 않는 곳이라 커밋도 푸시도 되지 않는다. `.gitignore`를 고칠 필요가 없다.
 - 읽는 것은 당신뿐이다. 워커는 지시서만 읽는다.
 - 저장소를 새로 클론하면 없다. 그때는 Role 명세만 다시 정한다.
-- **저장소 안에 `docs/orca-dev/roles.md`가 있으면** 예전 방식으로 커밋된 것이다. 사용자에게 알리고, 승인받으면 그 내용을 위 경로로 옮긴 뒤 `git rm`으로 저장소에서 지우고 커밋한다. 옮기기 전에는 그 파일을 Role 명세로 쓰지 않는다.
+
+**저장하는 방법.** 작업 폴더의 파일을 고칠 수 있어도 git 공용 폴더에는 쓰지 못하는 환경이 있다. 그래서 쓰기 전에 확인한다.
+
+1. **쓸 수 있는지 확인한다.**
+
+   ```bash
+   d="$(git rev-parse --path-format=absolute --git-common-dir)/orca-dev"
+   mkdir -p "$d" && touch "$d/.write-test" && rm "$d/.write-test" && echo writable
+   ```
+
+2. **쓸 수 있으면** `roles.md`를 그 폴더에 직접 쓴다.
+3. **막혔으면 사용자가 옮긴다.** 권한을 우회하려 하지 않는다. 내용을 당신이 쓸 수 있는 임시 위치(시스템 임시 폴더, 안 되면 작업 폴더의 `roles.md.tmp`)에 쓰고, 사용자에게 아래 명령을 경로를 채워 보여 주며 직접 실행해 달라고 한다. 답을 기다린다.
+
+   ```bash
+   mkdir -p "<git 공용 폴더>/orca-dev" && mv "<임시 파일>" "<git 공용 폴더>/orca-dev/roles.md"
+   ```
+
+   작업 폴더에 임시 파일을 썼다면, 사용자가 옮긴 뒤 `git status --porcelain`에 그 파일이 남아 있지 않은지 본다. 이 파일은 커밋하지 않는다.
+4. **저장한 뒤에는 그 경로에서 다시 읽어 확인한다.** 읽은 내용이 정한 내용과 같아야 저장된 것이다. 읽을 수 없으면 사용자에게 그 경로의 읽기 권한을 요청하고 멈춘다. 다른 위치를 Role 명세로 삼지 않는다. 위치가 둘이 되면 워크트리마다 다른 명세를 읽게 된다.
+
+**예전 방식의 파일.** 저장소 안에 `docs/orca-dev/roles.md`가 있으면 예전에 커밋된 것이다.
+
+- 사용자에게 알리고, 승인받으면 그 내용을 위 "저장하는 방법"대로 옮긴다.
+- **새 경로에서 읽어 내용이 같은 것을 확인한 뒤에만** `git rm`으로 저장소의 파일을 지우고 커밋한다. 확인 전에는 지우지 않는다.
+- 사용자가 옮기기를 미루거나 저장이 아직 막혀 있으면, 이번 Run은 저장소의 파일을 Role 명세로 쓴다. 그렇게 했다는 것을 사용자에게 알리고 Run 기록의 "남은 일"에 적는다. 새 경로에 파일이 있으면 언제나 그쪽이 우선이다.
 
 템플릿: `project.template.md`, `roles.template.md`, `decision-log.template.md`, `record.template.md`.
 
