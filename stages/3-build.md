@@ -1,6 +1,6 @@
 # 3. 구현 (Build)
 
-여기서부터 Coordinator가 맡는다. 새 세션이면 `record.md`의 "인계", `spec.md`, `plan.md`를 먼저 읽는다. 계획의 Task를 선행 관계에 따라 Worker에게 맡겨 구현한다. 서로 기대지 않는 Task는 병렬로 돌린다. Task를 맡은 워커는 수락 기준이 통과할 때까지 구현 → 검증의 루프를 스스로 돈다. Reviewer는 여기서 부르지 않는다. 모든 Task가 끝나면 `stages/4-verify.md`에서 Run 전체를 한 번 검증한다.
+여기서부터 Coordinator가 맡는다. Planner의 완료 보고를 받았으면 `record.md`의 "인계", `spec.md`, `plan.md`를 먼저 읽는다. 끊겼던 세션을 이어 가는 경우도 같다. 계획의 Task를 선행 관계에 따라 Worker에게 맡겨 구현한다. 서로 기대지 않는 Task는 병렬로 돌린다. Task를 맡은 워커는 수락 기준이 통과할 때까지 구현 → 검증의 루프를 스스로 돈다. Reviewer는 여기서 부르지 않는다. 모든 Task가 끝나면 `stages/4-verify.md`에서 Run 전체를 한 번 검증한다.
 
 ## 1. 띄울 Task를 확정한다
 

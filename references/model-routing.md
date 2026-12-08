@@ -4,7 +4,7 @@ Role 명세를 정할 때, 설계 단계에서 Task의 담당을 나눌 때, 워
 
 ## 왜 이렇게 나누나
 
-- **설계는 한 번, 조율은 여러 번이다.** 설계가 틀리면 모든 Task가 틀어지므로 Planner에는 고성능 모델과 높은 Effort를 쓴다. 한 번만 쓰므로 비용이 작다. 조율은 턴이 많고 판단이 가벼우므로 Coordinator는 한 등급 낮은 모델과 낮은 Effort로 둔다. 조율 세션은 Run 내내 살아 있어서, 여기에 비싼 모델을 두면 쌓인 컨텍스트를 매 턴 그 단가로 다시 읽는다.
+- **설계는 한 번, 조율은 여러 번이다.** 설계가 틀리면 모든 Task가 틀어지므로 Planner에는 고성능 모델과 높은 Effort를 쓴다. 한 번만 쓰므로 비용이 작다. 조율은 턴이 많고 판단이 가벼우므로 Coordinator는 한 등급 낮은 모델과 낮은 Effort로 둔다. 조율 세션은 Run 내내 살아 있어서, 여기에 비싼 모델을 두면 쌓인 컨텍스트를 매 턴 그 단가로 다시 읽는다. 그래서 사용자가 여는 세션이 Coordinator이고, Planner는 Coordinator가 띄웠다가 인계 뒤에 끝나는 세션이다.
 - **드는 양은 단가보다 턴 수가 정한다.** 워커는 턴마다 지금까지의 컨텍스트 전체를 다시 읽는다. 턴마다 컨텍스트가 비슷하게 늘면 읽는 양은 턴 수의 제곱에 가깝게 는다. 약한 모델이 에러를 붙잡고 서른 턴을 도는 것이 강한 모델이 열두 턴에 끝내는 것보다 비싸다. 그래서 실제 코드와 실행 결과를 다루는 구현에는 강한 모델을 쓴다.
 - **판단이 없는 일은 강한 모델의 이득이 없다.** 읽고 나열하는 일, 규칙대로 바꾸는 일은 경량 모델에게 준다.
 
@@ -62,7 +62,7 @@ Role 명세를 정할 때, 설계 단계에서 Task의 담당을 나눌 때, 워
 
 | 역할 | 에이전트 | 모델 | Effort | 올릴 때 | 폴백 |
 |---|---|---|---|---|---|
-| Planner | Claude Code | Claude Opus 5.5 | high | Hard Run: Claude Fable 5.2, high | Gemini 4 Neon, high |
+| Planner | Claude Code | Claude Fable 5.2 | high | 없음 | Claude Opus 5.5, high |
 | Coordinator | Claude Code | Claude Sonnet 5.5 | low | 검증과 검토 단계: medium | Claude Opus 5.5, low |
 | Worker 1, Worker 2 | Antigravity | Gemini 4 Neon | medium | 진단 Task: Claude Opus 5.5, high | Claude Opus 5.5, medium |
 | Reviewer | Codex | GPT-6.2 Astra | Medium Run: medium / Hard Run: high | 없음 | GPT-6.2 Sol, high |
@@ -76,5 +76,5 @@ Role 명세를 정할 때, 설계 단계에서 Task의 담당을 나눌 때, 워
 - **가장 좁은 한도에 호출이 가장 적은 역할을 둔다.** ChatGPT Plus의 상위 모델 한도가 가장 좁고, Reviewer는 Run에 많아야 네 번 불린다.
 - **가장 좁지 않은 한도에 구현을 둔다.** Max 5x는 설계와 조율에 쓰고, 토큰을 가장 많이 쓰는 구현은 따로 계산되는 Gemini 한도로 보낸다.
 - **두 Worker가 같은 모델이다.** 결과가 고르고, 함께 띄우면 캐시를 나눠 쓴다.
-- **Fable은 주간 한도의 절반까지만 쓸 수 있어서** Hard Run의 설계에만 쓴다.
+- **Fable은 Planner에만 쓴다.** 주간 한도의 절반까지만 쓸 수 있는 모델이다. Planner는 Run에 한 번 띄우고 인계하면 끝나므로 그 한도 안에서 쓸 수 있다. 수준과 관계없이 항상 Fable인 것은, 수준을 정하는 것이 Planner 자신이라 띄울 때는 고를 수 없기 때문이다. 한도가 차면 폴백인 Opus 5.5로 띄운다.
 - **확인이 필요한 것:** Antigravity의 모델 ID는 `agy models`로 조회해 적는다. ID에 Effort가 들어 있는 형식이면 Effort 칸은 `없음`이다. Neon과 Hydrogen은 같은 Gemini 한도를 함께 쓴다.
