@@ -1,6 +1,6 @@
 # 0. 프로젝트 셋업
 
-프로젝트에 orca-dev를 처음 쓸 때 한 번만 한다. 만드는 것은 둘이고 맡는 쪽이 다르다. Role 명세(`roles.md`)는 Coordinator가 Planner를 띄우기 전에 `references/role-setup.md`로 정한다. `docs/orca-dev/project.md`는 Planner가 이 문서로 만든다. 이 문서를 읽는 당신은 Planner이고, `roles.md`는 이미 있다. `project.md`는 저장소에 커밋해 함께 쓰고, `roles.md`는 사용자마다 달라 저장소 밖에 둔다. 위치는 `SKILL.md`의 "Role 명세의 위치"를 따른다.
+프로젝트에 orca-dev를 처음 쓸 때 한 번만 한다. 만드는 것은 둘이고 맡는 쪽이 다르다. Role 명세(`roles.md`)는 Coordinator가 Planner를 띄우기 전에 `references/role-setup.md`로 정한다. `docs/orca-dev/project.md`는 Planner가 이 문서로 만든다. 이 문서를 읽는 당신은 Planner이고, `roles.md`는 이미 있다. `project.md`는 저장소에 커밋해 함께 쓰고, `roles.md`는 사용자마다 달라 저장소 밖에 둔다. 위치는 `SKILL.md`의 "산출물 위치"를 따른다.
 
 여기서 정하는 것은 모든 Run이 공통으로 따르는 기준이다. 명령, 코드 스타일, 경계, 품질 기준, 도메인 문서의 위치, 역할별 모델이다. Run마다 다시 정하지 않으므로, 정의 단계는 이번 Run에만 해당하는 것에 집중할 수 있다.
 

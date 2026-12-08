@@ -163,7 +163,7 @@ Run 밖: PR 리뷰(독립 세션, Orca Bot 등) → 사용자 승인과 병합 �
 - **Run당 리뷰 한 번:** 계획 리뷰도 구현 리뷰도 Run에 한 번이고, 필요하면 재확인이 한 번씩 붙습니다. Task마다 따로 리뷰하지 않고 한 세션이 Run의 모든 변경을 함께 봅니다. Task의 기본적인 검증은 그 Task를 맡은 워커가 구현하면서 합니다.
 - **Task 추가 관리:** 검증이나 검토 뒤에 계획에 없던 Task를 더하게 되면 Coordinator가 사용자에게 확인받습니다. 더한 Task의 범위만 다시 검증합니다.
 - **기계적 검사 먼저:** 테스트 실패, 파일 범위 위반, 바닥 기준 위반은 명령으로 걸러 리뷰 없이 워커에게 돌려보냅니다.
-- **필요할 때만 읽는 문서:** `SKILL.md`에는 생명주기, 수준, 공통 규칙만 두고, 단계별 절차는 `stages/`에, Hard 전용 절차와 분야 지식은 `references/`에 나눴습니다. Coordinator는 그 단계에 들어갈 때 그 문서만 읽고, Medium에서는 Hard 전용 문서를 읽지 않습니다. 분야 문서는 명세에서 고른 분야만, 역할마다 자기 절만 읽습니다.
+- **필요할 때만 읽는 문서:** `SKILL.md`에는 Coordinator와 Planner가 둘 다 쓰는 것만 둡니다. Run·Task·루프, 생명주기, 역할, 컨텍스트 전달, 공통 규칙입니다. 구현을 조율할 때만 필요한 규칙은 `coordinator.md`에, 단계별 절차는 `stages/`에, 수준 판정과 등급 힌트, Hard 전용 절차와 분야 지식은 `references/`에 나눴습니다. Planner는 `coordinator.md`를 읽지 않습니다. Coordinator는 그 단계에 들어갈 때 그 문서만 읽고, Medium에서는 Hard 전용 문서를 읽지 않습니다. 분야 문서는 명세에서 고른 분야만, 역할마다 자기 절만 읽습니다.
 - **프로젝트 셋업 분리:** 코드 스타일, 경계, 품질 기준은 처음 한 번 `project.md`에 정하고, Run마다 다시 정하지 않습니다.
 - **지시서만 읽는 Worker:** Worker는 명세 전체나 다른 Worker의 내역을 읽지 않습니다.
 - **Run마다 새 세션:** 목표를 달성하면 세션도 끝납니다. 대화가 여러 기능에 걸쳐 길어지지 않습니다.
@@ -240,7 +240,8 @@ Role 명세는 `git rev-parse --git-common-dir`가 가리키는 폴더에 저장
 ## 파일 구성
 
 ```text
-SKILL.md                  Coordinator와 Planner가 먼저 읽는 본문. Run·Task·루프, 생명주기, 수준, 역할과 등급, Planner를 띄우고 받는 방법, 캐시와 컨텍스트, 공통 규칙
+SKILL.md                  Coordinator와 Planner가 먼저 읽는 공통 본문. Run·Task·루프, 생명주기, 역할, 컨텍스트 전달, 워커를 띄우는 방법, 공통 규칙
+coordinator.md            Coordinator만 읽는다. 시작 절차, Planner를 띄우고 받는 방법, 실패 한도, 설계가 바뀔 때, 커밋
 stages/
   0-init.md               프로젝트 셋업: 묻기 전에 읽기, 기본값 있는 질문, 바닥 기준과 수치
   1-define.md             정의: 결정 트리 인터뷰, 수준과 영향 분야 판정, spec.md 형식
@@ -250,8 +251,9 @@ stages/
   5-review.md             검토: 실행 증거, 의도, 구조와 코드 냄새, 디자인·UX
   6-ship.md               마무리: 기록, PR 본문 형식, Run 밖으로 넘기기
 references/
-  role-setup.md           Role 명세가 없을 때 사용자에게 물어 정하는 절차
-  model-routing.md        등급을 나눈 이유, Task를 Worker와 Utility 중 누구에게 줄지, 실패 한도, 한도가 찼을 때, 예시 구성
+  role-setup.md           Role 명세가 없을 때 사용자에게 물어 정하는 절차, 저장하는 위치와 방법
+  levels.md               Medium과 Hard의 판정 기준, 수준별로 달라지는 일
+  model-routing.md        등급과 Effort 힌트, 등급을 나눈 이유, Task를 Worker와 Utility 중 누구에게 줄지, 실패 한도, 한도가 찼을 때, 예시 구성
   cache-hygiene.md        캐시가 동작하는 방식, 지킬 규칙, 세션을 새로 여는 때, AGENTS.md·CLAUDE.md와의 경계
   domain-docs.md          [Hard] 용어집과 ADR의 형식과 쓰는 조건
   design-alternatives.md  [Hard] 형태 비교와 대안 설계 비교
