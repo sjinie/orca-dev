@@ -244,11 +244,11 @@ Role 명세는 `git rev-parse --git-common-dir`가 가리키는 폴더에 저장
 
 ```text
 SKILL.md                  Coordinator와 Planner가 먼저 읽는 공통 본문. Run·Task·루프, 생명주기, 역할, 컨텍스트 전달, 워커를 띄우는 방법, 공통 규칙
-coordinator.md            Coordinator만 읽는다. 시작 절차, Planner를 띄우고 받는 방법, 실패 한도, 설계가 바뀔 때, 커밋
+coordinator.md            Coordinator만 읽는다. 시작 절차, Planner를 띄우고 받는 방법, 실패 한도와 세는 방법, 설계가 바뀔 때, 커밋
 stages/
   0-init.md               프로젝트 셋업: 묻기 전에 읽기, 기본값 있는 질문, 바닥 기준과 수치
   1-define.md             정의: 결정 트리 인터뷰, 수준과 영향 분야 판정, spec.md 형식
-  2-plan.md               설계: 설계 기준, Task 자르기와 크기, plan.md 형식, 계획 리뷰, Coordinator에게 인계
+  2-plan.md               설계: 설계 기준, Task 자르기와 크기, 담당 나누기, plan.md 형식, 계획 리뷰, Coordinator에게 인계
   3-build.md              구현: 띄울 Task 확정, 지시서, 완료 보고와 질문 처리
   4-verify.md             검증: 기계적 검사와 분야 검사, 커밋 범위, 리뷰 뒤 확인, 원인별 처리와 되돌리기, 검증 마무리, Task를 더해 다시 검증할 때
   5-review.md             검토: 실행 증거, 의도, 구조와 코드 냄새, 디자인·UX
@@ -256,7 +256,7 @@ stages/
 references/
   role-setup.md           Role 명세가 없을 때 사용자에게 물어 정하는 절차, 저장하는 위치와 방법
   levels.md               Medium과 Hard의 판정 기준, 수준별로 달라지는 일
-  model-routing.md        등급과 Effort 힌트, 등급을 나눈 이유, Task를 Worker와 Utility 중 누구에게 줄지, 실패 한도, 한도가 찼을 때, 예시 구성
+  model-routing.md        등급과 Effort 힌트, 등급을 나눈 이유, 한도가 찼을 때, 예시 구성. Role 명세를 정할 때만 읽는다
   cache-hygiene.md        캐시가 동작하는 방식, 지킬 규칙, 세션을 새로 여는 때, AGENTS.md·CLAUDE.md와의 경계
   domain-docs.md          [Hard] 용어집과 ADR의 형식과 쓰는 조건
   design-alternatives.md  [Hard] 형태 비교와 대안 설계 비교
