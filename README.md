@@ -233,6 +233,9 @@ GLOSSARY.md, docs/adr/   용어집과 설계 결정 기록. 처음 쓸 일이 �
 
 <git 공용 폴더>/orca-dev/
   roles.md               Role 명세. 사용자마다 달라 저장소에 올리지 않는다
+
+<이 워크트리의 git 폴더>/orca-dev/
+  active-run.md          진행 표시. 진행 중인 Run의 Orca Run ID와 Planner 지시서. Run이 끝나면 지운다
 ```
 
 Role 명세는 `git rev-parse --git-common-dir`가 가리키는 폴더에 저장합니다. 이 저장소의 모든 워크트리가 같은 파일을 읽고, git이 추적하지 않는 곳이라 원격에 올라가지 않습니다.

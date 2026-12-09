@@ -145,12 +145,21 @@ GLOSSARY.md, docs/adr/   용어집과 설계 결정 기록. 위치는 project.md
 
 <git 공용 폴더>/orca-dev/
   roles.md               Role 명세 (0단계). 저장소 밖에 있고 커밋하지 않는다
+
+<이 워크트리의 git 폴더>/orca-dev/
+  active-run.md          진행 표시. Coordinator가 Planner를 띄우기 전에 쓰고 Run이 끝나면 지운다
 ```
 
 Role 명세의 경로는 이 명령이 알려 준다. 저장소의 모든 워크트리에서 같은 경로가 나오고, git이 추적하지 않는 곳이라 커밋되지 않는다. 읽는 것은 Planner와 Coordinator뿐이다. 저장하는 방법과 예전 방식의 파일을 옮기는 방법은 `references/role-setup.md`에 있다.
 
 ```bash
 echo "$(git rev-parse --path-format=absolute --git-common-dir)/orca-dev/roles.md"
+```
+
+진행 표시의 경로는 이 명령이 알려 준다. 워크트리마다 다른 경로가 나온다. Orca Run ID, 시작한 날짜, 시작할 때 있던 커밋되지 않은 변경, Planner 지시서 전문을 담는다. Run 폴더가 생기기 전에 Coordinator 세션이 바뀌어도 진행 중인 Run을 찾게 하는 파일이고, Coordinator만 읽고 쓴다.
+
+```bash
+echo "$(git rev-parse --absolute-git-dir)/orca-dev/active-run.md"
 ```
 
 템플릿: `project.template.md`, `roles.template.md`, `decision-log.template.md`, `record.template.md`.
