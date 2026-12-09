@@ -175,7 +175,7 @@ Run 밖: PR 리뷰(독립 세션, Orca Bot 등) → 사용자 승인과 병합 �
 ## 필요한 것
 
 - **Orca** — 여러 코딩 에이전트 CLI를 병렬 실행하는 데스크톱 앱. 이 스킬은 Orca 안에서 실행합니다.
-- **Orca의 `orchestration` 스킬** — 워커를 띄우고, 메시지를 보내고, 결과를 받는 일은 모두 이 스킬에 맡깁니다. Orca가 버전마다 명령을 바꿀 수 있어서 orca-dev는 명령을 직접 적지 않습니다. orca-dev가 의존하는 유일한 외부 스킬입니다.
+- **Orca의 `orchestration` 스킬** — 워커를 띄우고, 메시지를 보내고, 결과를 받는 일은 모두 이 스킬에 맡깁니다. Orca가 버전마다 명령을 바꿀 수 있어서 orca-dev가 적은 명령은 버전을 함께 적은 예이고, 명령 형식은 이 스킬을 따릅니다. orca-dev가 의존하는 유일한 외부 스킬입니다.
 - **둘 이상의 프로바이더 에이전트 CLI** — Reviewer를 Planner, Coordinator, Worker와 다른 프로바이더로 두려면 최소 두 프로바이더가 필요합니다. Researcher 역할에는 웹 검색이 되는 에이전트가 필요합니다. Worker와 Utility는 워크트리의 git 데이터에 써서 커밋할 수 있어야 하고, 그럴 수 없는 환경이면 Coordinator가 완료 보고를 받아 Task마다 대신 커밋합니다. Reviewer는 커밋하지 않습니다.
 
 ## 설치
@@ -235,7 +235,7 @@ GLOSSARY.md, docs/adr/   용어집과 설계 결정 기록. 처음 쓸 일이 �
   roles.md               Role 명세. 사용자마다 달라 저장소에 올리지 않는다
 
 <이 워크트리의 git 폴더>/orca-dev/
-  active-run.md          진행 표시. 진행 중인 Run의 Orca Run ID와 Planner 지시서. Run이 끝나면 지운다
+  active-run.md          진행 표시. 진행 중인 Run의 Orca Run ID와 시작할 때 있던 변경. Run이 끝나면 지운다
 ```
 
 Role 명세는 `git rev-parse --git-common-dir`가 가리키는 폴더에 저장합니다. 이 저장소의 모든 워크트리가 같은 파일을 읽고, git이 추적하지 않는 곳이라 원격에 올라가지 않습니다.
@@ -249,7 +249,7 @@ stages/
   0-init.md               프로젝트 셋업: 묻기 전에 읽기, 기본값 있는 질문, 바닥 기준과 수치
   1-define.md             정의: 결정 트리 인터뷰, 수준과 영향 분야 판정, spec.md 형식
   2-plan.md               설계: 설계 기준, Task 자르기와 크기, 담당 나누기, plan.md 형식, 계획 리뷰, Coordinator에게 인계
-  3-build.md              구현: 띄울 Task 확정, 지시서, 완료 보고와 질문 처리
+  3-build.md              구현: 띄울 Task 확정, 지시서, Orca Task 등록, 완료 보고와 질문 처리
   4-verify.md             검증: 기계적 검사와 분야 검사, 커밋 범위, 리뷰 뒤 확인, 원인별 처리와 되돌리기, 검증 마무리, Task를 더해 다시 검증할 때
   5-review.md             검토: 실행 증거, 의도, 구조와 코드 냄새, 디자인·UX
   6-ship.md               마무리: 기록, PR 본문 형식, Run 밖으로 넘기기
@@ -258,6 +258,7 @@ references/
   levels.md               Medium과 Hard의 판정 기준, 수준별로 달라지는 일
   model-routing.md        등급과 Effort 힌트, 등급을 나눈 이유, 한도가 찼을 때, 예시 구성. Role 명세를 정할 때만 읽는다
   cache-hygiene.md        캐시가 동작하는 방식, 지킬 규칙, 세션을 새로 여는 때, AGENTS.md·CLAUDE.md와의 경계
+  resume.md               끊긴 Run을 이어 갈 때, Planner를 다시 띄울 때, Planner가 커밋하지 못한 인계. Coordinator가 그 경우에만 읽는다
   domain-docs.md          [Hard] 용어집과 ADR의 형식과 쓰는 조건
   design-alternatives.md  [Hard] 형태 비교와 대안 설계 비교
   debugging.md            디버깅: 재현, 가설과 반씩 좁히기, 산출물 해부, 전제 공격, 반복되는 실수 막기
