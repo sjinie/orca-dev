@@ -215,7 +215,7 @@ Run 전체:
 - **결정 기록:** (code 모드) docs/orca-dev/runs/<Run>/decisions/ 의 대상 Task 파일들. 1단계 판정을 적은 뒤에만 연다
 - **Run 문서 폴더:** (code 모드) docs/orca-dev/runs/<Run>/ 1단계의 diff와 이력에서 뺀다
 - **검증 명령:** (code 모드) 대상 Task들의 명령과 전체 테스트 명령
-- **기준 커밋:** (code 모드) 첫 워커를 띄우기 전에 Coordinator가 적은 커밋. Task를 더해 다시 검증할 때는 앞선 리뷰의 끝 커밋
+- **기준 커밋:** (code 모드) 첫 워커를 띄우기 직전의 HEAD로 Coordinator가 적은 커밋. Task를 더해 다시 검증할 때는 앞선 리뷰의 끝 커밋
 - **끝 커밋:** (code 모드) 리뷰 직전에 Coordinator가 적은 커밋
 - **이전 끝 커밋:** (code 모드 재확인일 때만) 이전 리뷰의 끝 커밋
 ```
