@@ -86,7 +86,7 @@ spec.md, plan.md, record.md                  역할 문서 (prompts/)
 - **Orca는 워커가 보고할 때 띄운 쪽을 깨운다.** 깨어난 세션은 쌓인 대화를 다시 읽는다. Run 동안 보고는 여러 번 오므로, 띄우는 자리에는 자주 깨어나도 싼 세션을 둔다.
 - **Planner가 부모면** 비싼 모델이 Run이 끝날 때까지 살아 있어야 하고, 깨어날 때마다 인터뷰와 설계의 대화 전체를 그 단가로 다시 읽는다. 구현이 캐시 수명보다 길면 캐시 없이 읽는다.
 - **Coordinator가 부모면** Planner는 인계를 마치고 끝나는 세션이 된다. Planner가 인터뷰하는 동안 Coordinator는 깨어나지 않고, 그때 Coordinator의 컨텍스트는 스킬 문서와 Role 명세뿐이다.
-- **치르는 값:** 사용자가 인터뷰하러 Planner의 터미널로 옮겨 가야 한다. Planner가 Reviewer를 띄우므로 Orca의 중첩 워커 깊이가 2 이상이어야 한다.
+- **치르는 값:** 사용자가 인터뷰하러 Planner의 터미널로 옮겨 가야 한다. Planner가 Reviewer를 띄우므로 Orca의 중첩 워커 깊이가 2 이상이어야 한다. Planner도 자기가 띄운 Researcher와 Reviewer의 보고마다 깨어나, 인터뷰와 설계의 대화를 그 단가로 다시 읽는다. 조사 몇 번과 계획 리뷰 두 번으로 횟수가 적어서 받아들인 값이다. 그래서 Planner는 조사할 것을 모아 한 번에 맡긴다.
 
 ## AGENTS.md, CLAUDE.md와의 경계
 
