@@ -98,11 +98,11 @@ Run 밖: PR 리뷰(독립 세션, Orca Bot 등) → 사용자 승인과 병합 �
 
 | 누가 | 읽는 것 | 이유 |
 |---|---|---|
-| Worker, Utility | 자기 지시서, `project.md`, 지시서가 가리킨 분야 문서의 "구현할 때" | Coordinator가 명세와 계획을 읽고 필요한 것만 지시합니다. 읽는 양이 줄고 해석이 하나로 모입니다 |
+| Worker, Utility | 자기 지시서와 그것이 가리킨 역할 문서, `project.md`, 지시서가 가리킨 분야 문서의 "구현할 때" | Coordinator가 명세와 계획을 읽고 필요한 것만 지시합니다. 읽는 양이 줄고 해석이 하나로 모입니다 |
 | Reviewer | 명세, 계획, 지시서, `project.md`, 분야 문서의 모드에 맞는 절, 변경 내용. 판정을 적은 뒤에 결정 기록 | Coordinator의 전달이 맞는지까지 확인해야 하므로 원문을 직접 읽습니다. 작성자의 해명에 끌려가지 않도록 결정 기록은 판정 뒤에 원인을 추적할 때만 읽습니다 |
 | 다음 Run의 Planner | 이전 Run의 기록 | 세션의 대화는 넘어가지 않습니다 |
 
-- **지시서는 그것만으로 완결됩니다.** 완료 기준과 수락 기준은 글자 그대로 옮겨 적습니다.
+- **지시서의 "작업" 칸은 그것만으로 완결됩니다.** 완료 기준과 수락 기준은 글자 그대로 옮겨 적습니다. 역할의 규칙은 옮겨 적지 않고 역할 문서의 경로로 가리킵니다.
 - **Reviewer가 지시서를 명세와 대조합니다.** Worker가 명세를 보지 않으므로 Coordinator가 유일한 전달자가 되는데, 옮기면서 빠뜨리거나 바꾼 것을 Reviewer가 잡습니다.
 - **결정 기록**은 Worker가 구현하면서 결정, 지시 해석, 시행착오를 그때그때 적는 파일입니다. 판정에는 쓰이지 않고, 오류의 원인을 추적하고 Run 기록을 쓰는 데 쓰입니다.
 - **Run 기록**에는 결정과 그 이유, 변경사항, 주의점, 시행착오, 남은 일을 적습니다. Coordinator가 직접 쓰고, Task가 끝날 때마다 덧붙입니다. 세션이 중간에 끊겨도 이 기록에서 이어갈 수 있습니다.
@@ -269,13 +269,22 @@ references/
     interfaces.md         인터페이스: 계약 먼저, 깊은 모듈, 오류 형식, 멱등 키
     observability.md      관측: 장애 때의 질문, 구조화 로그, 지표, 추적, 증상 경보
     migration.md          마이그레이션: 없애기 전에 묻기, 확장과 축소, 되돌리는 경로
-roles/
-  planner.md              Planner를 띄울 때와 모드, 기본 시스템 프롬프트, Coordinator에게 하는 보고 형식
-  worker.md               Worker의 When to Use, 지시서 쓰는 법, 기본 시스템 프롬프트
-  reviewer.md             Reviewer의 두 가지 모드, 증명 규칙, 두 단계 리뷰, 커밋, 보고 형식
-  researcher.md           Researcher의 When to Use와 기본 시스템 프롬프트
-  documenter.md           Documenter의 When to Use와 기본 시스템 프롬프트
-  utility.md              Utility가 맡을 수 있는 작업과 기본 시스템 프롬프트
+roles/                    부르는 쪽(Planner, Coordinator)이 읽는다. 언제 부르는지와 지시서의 형식
+  planner.md              Planner를 띄울 때와 모드, 지시서 형식
+  worker.md               Worker의 When to Use, 지시서 쓰는 법과 형식
+  reviewer.md             Reviewer의 두 가지 모드와 넘기는 것, 지시서 형식
+  researcher.md           Researcher의 When to Use와 지시서 형식
+  documenter.md           Documenter의 When to Use와 지시서 형식
+  utility.md              Utility가 맡을 수 있는 작업과 지시서 형식
+prompts/                  그 역할로 띄워진 쪽이 읽는다. 지시서의 첫 줄이 경로로 가리킨다
+  planner.md              Planner의 먼저 할 일, 지킬 것, Coordinator에게 하는 보고 형식
+  worker.md               Worker의 규칙: 워크트리 공유, 조각마다 커밋, 테스트 먼저, 결정 기록, 보고 형식
+  reviewer.md             Reviewer의 두 모드 공통: 증명 규칙, 공통 규칙, 재확인, 보고 형식
+  reviewer-plan.md        plan 모드: 명세, 설계, 구현 계획 검토
+  reviewer-code.md        code 모드: 두 단계 리뷰, 영향 범위
+  researcher.md           Researcher의 규칙과 보고 형식
+  documenter.md           Documenter의 규칙, 윤문, 보고 형식
+  utility.md              Utility의 규칙과 보고 형식
 project.template.md       docs/orca-dev/project.md의 형식
 roles.template.md         Role 명세(roles.md)의 형식
 decision-log.template.md  Worker 결정 기록의 형식
@@ -285,7 +294,7 @@ examples/
 THIRD_PARTY_NOTICES.md    옮겨 온 내용의 출처와 라이선스
 ```
 
-`roles/` 아래 파일은 모두 같은 구조입니다. 앞부분의 "When to Use"는 Coordinator가 언제 이 역할을 부를지 판단하는 기준이고, "시스템 프롬프트"부터 "작업" 칸 끝까지가 워커에게 넘기는 지시서가 됩니다.
+역할마다 문서가 둘입니다. `roles/<역할>.md`의 "When to Use"는 부르는 쪽이 언제 이 역할을 부를지 판단하는 기준이고, "지시서"는 워커에게 넘기는 글의 형식입니다. 지시서는 `prompts/<역할>.md`의 경로 한 줄과 "작업" 칸이고, 역할이 따르는 규칙은 `prompts/`에만 있습니다.
 
 ## 결정과 시행착오
 
@@ -403,6 +412,15 @@ THIRD_PARTY_NOTICES.md    옮겨 온 내용의 출처와 라이선스
 
 - **결정:** 검증을 통과하면 Coordinator가 Run 전체를 실행해 완료 기준을 증거와 함께 확인하고, 의도, 구조, 디자인·UX를 검토합니다. PR 리뷰는 이 Run의 어떤 역할도 하지 않고, 별도 세션(Orca Bot 등)이 독립적으로 한 뒤 사용자가 승인해 병합합니다.
 - **이유:** 검증의 리뷰는 Task와 수락 기준을 보므로, 결과 전체가 명세의 완료 기준과 의도대로 만들어졌는지는 따로 확인해야 합니다. Coordinator는 코드를 쓰지 않았고 계획도 세우지 않았으므로, 명세를 실행 결과와 대조하는 이 검토는 자기 채점이 아닙니다. 반면 코드 전체의 독립 검토는 이 Run의 맥락을 모르는 세션이 해야 의미가 있으므로 Run 밖으로 뺐습니다.
+
+### 역할의 규칙은 지시서에 복사하지 않고 경로로 가리킨다
+
+- **시행착오:** 처음에는 `roles/` 파일 하나에 부르는 기준과 워커의 시스템 프롬프트를 함께 두고, 지시서마다 그 프롬프트를 글자 그대로 복사했습니다. 같은 역할의 지시서 앞부분이 같으면 함께 띄운 워커가 캐시를 나눠 쓸 것이라고 봤습니다. 그런데 복사한 글은 지시서를 쓰는 Planner가 Task마다 출력하고, 띄우기 전에 확인하는 Coordinator와 계획과 대조하는 Reviewer가 Task마다 다시 읽습니다. Worker의 프롬프트가 약 5,400자라, Task가 여섯이면 읽는 쪽마다 같은 글 3만 자입니다. 얻으려던 캐시 공유도 기대하기 어렵습니다. Orca가 워커의 프롬프트에 워커마다 다른 Task와 Dispatch ID를 붙입니다.
+- **고르지 않은 것:**
+  - 역할마다 스킬을 따로 만들어 각 CLI가 스킬로 불러오게 하는 방식. CLI마다 스킬을 찾는 경로와 부르는 방법이 달라 설치 상태에 기대게 되고, 역할 스킬의 설명이 Orca 밖의 세션에도 실립니다.
+  - Coordinator의 서브에이전트에 역할 프롬프트를 주입하는 방식. 워커가 Coordinator와 같은 프로바이더가 되어 Reviewer를 다른 프로바이더로 두는 원칙과 부딪히고, Orca의 Run 밖에서 돌아 끊긴 Run을 이어 갈 수 없습니다.
+- **결정:** 역할의 문서를 둘로 나눴습니다. `roles/<역할>.md`는 부르는 쪽이 읽고, `prompts/<역할>.md`는 띄워진 쪽이 읽습니다. 지시서는 역할 문서의 절대 경로 한 줄과 "작업" 칸입니다. Reviewer의 규칙은 공통 문서와 모드별 문서로 나눠, 쓰지 않는 모드의 규칙을 읽지 않게 했습니다. 어떤 CLI든 파일만 읽으면 되므로 하니스에 기대지 않습니다.
+- **치르는 값:** 지시서만으로는 워커가 무엇을 받았는지 다 알 수 없습니다. 그래서 Run 기록의 머리말에 스킬 버전을 적습니다. 워커가 스킬 폴더를 읽을 수 있어야 하는데, 분야 문서를 읽으려면 이미 필요하던 조건입니다. 워커가 역할 문서를 읽는 턴이 하나 늘어납니다.
 
 ## 현재 상태
 
