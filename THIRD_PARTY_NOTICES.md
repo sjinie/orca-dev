@@ -4,7 +4,7 @@ orca-dev의 일부 절차와 문장은 아래 MIT 라이선스 저장소의 스�
 
 | orca-dev 파일 | 가져온 것 | 원본 |
 |---|---|---|
-| `stages/1-define.md` | 결정 트리와 라운드 단위 인터뷰 | mattpocock/skills `grilling` |
+| `stages/1-define.md` | 번호와 추천 답을 붙여 라운드 단위로 묻는 질문 형식 | mattpocock/skills `grilling` |
 | `references/domain-docs.md` | 용어집과 ADR의 형식, 쓰는 조건, 인터뷰 중 모델링 | mattpocock/skills `domain-modeling`, `setup-matt-pocock-skills/domain.md` |
 | `stages/0-init.md` | 도메인 문서 배치의 기본값 | mattpocock/skills `setup-matt-pocock-skills` |
 | `stages/0-init.md`, `project.template.md` | 묻기 전에 읽기, 기본값이 있는 질문, 바닥 기준, 수치 기본값 | addyosmani/agent-skills `constraint-driven-development` |

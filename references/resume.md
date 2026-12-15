@@ -6,7 +6,7 @@ Coordinator가 필요할 때만 읽는다. `coordinator.md`의 "시작할 때"�
 
 Orca는 워커의 Task, 맡긴 시도, 보고를 Orca의 Run에 묶어 둔다. 새로 연 Coordinator 세션은 그 Run에 연결되어 있지 않다. 방법은 Orca의 `orchestration` 스킬을 따른다. 2026년 12월의 Orca 1.4.300에서는 Run ID로 기존 Run을 고르는 명령이 `run-use`, Run의 Task와 상태를 보는 명령이 `task-list --run <Run ID>`다.
 
-1. **Orca Run ID를 찾는다.** 진행 표시에 있다. 진행 표시가 없으면 `record.md` 머리말의 "Orca Run ID", 그것도 없으면 `briefs/0-planner.md`의 "작업" 칸에서 찾는다. 셋 다 없으면 `coordinator.md` "시작할 때" 5의 조회에서 찾은 Run이다.
+1. **Orca Run ID를 찾는다.** 진행 표시에 있다. 진행 표시가 없으면 `record.md` 머리말의 "Orca Run ID", 그것도 없으면 `briefs/0-planner.md`의 "작업" 칸에서 찾는다. 셋 다 없으면 `coordinator.md` "시작할 때" 6의 조회에서 찾은 Run이다.
 2. **그 Run에 연결한다.** 연결한 뒤에 다른 일을 한다. 연결하지 않고 워커를 띄우면 Orca가 Run을 새로 만들어, 앞서 띄운 워커의 Task와 보고를 이어받지 못한다.
 3. **떠 있는 것과 밀린 보고를 확인한다.** 그 Run의 Task와 맡긴 시도의 상태, 아직 읽지 않은 보고를 조회한다. 밀린 보고는 평소처럼 처리해 `record.md`에 반영한다. 아직 도는 워커가 있으면 그 Task를 다시 띄우지 않고, 보고가 오기를 기다린다. Planner도 같다. Planner가 살아 있으면 두 번째 Planner를 띄우지 않는다. 사용자에게 Planner의 터미널에서 인터뷰를 이어 가라고 알리고 턴을 끝낸다. Planner의 완료나 중단 보고가 밀려 있으면 `coordinator.md` "Planner를 띄우고 받는다"의 5나 6으로 처리한다.
 4. **그다음에 아래 "어디서부터 할지"로 간다.** `record.md`의 "Task별 기록"과 3에서 본 상태가 다르면 Orca의 상태와 커밋 기록이 맞다. 기록을 고쳐 커밋한다.
@@ -21,6 +21,7 @@ Orca는 워커의 Task, 맡긴 시도, 보고를 Orca의 Run에 묶어 둔다. �
 
 이 워크트리의 Run 기록으로 정한다. 위에서부터 먼저 맞는 것을 따른다.
 
+- `record.md` 머리말의 수준이 Light나 Medium이면 Planner가 없는 Run이다. `stages/light.md`에서 끝나지 않은 곳부터 한다.
 - 기록의 "설계 변경 대기"가 "있음"이면 Planner를 "설계 변경" 모드로 띄운다. 설계 변경 때문에 돌려보낸 뒤 당신의 세션이 끊긴 경우다.
 - 진행 표시는 있는데 Run 폴더가 없으면, Planner가 폴더를 만들기 전에 당신의 세션이 바뀐 것이다. 위 3에서 Planner가 살아 있으면 띄우지 않고 기다린다. 살아 있지 않으면 앞선 Planner의 지시서로 Planner를 "새 Run" 모드로 다시 띄운다. 그 지시서는 Orca가 Planner Task의 spec으로 갖고 있다(`task-list --run <Run ID> --full`). `project.md`가 그사이 생겼으면 지시서의 그 칸만 고친다. Orca에서 지시서를 찾을 수 없으면 `roles/planner.md`의 형식으로 새로 쓰고, 사용자의 요청은 사용자에게 다시 말해 달라고 한다.
 - 끝나지 않은 Run에 `record.md`가 없거나 "마지막으로 끝난 단계"가 설계보다 앞이면, 설계를 마치기 전에 Planner 세션이 끊긴 것이다. Planner를 "이어 하기" 모드로 띄운다.
