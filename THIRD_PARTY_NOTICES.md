@@ -12,7 +12,7 @@ orca-dev의 일부 절차와 문장은 아래 MIT 라이선스 저장소의 스�
 | `stages/2-plan.md`, `references/design-alternatives.md` | 형태 두 가지 비교, 대안 설계 비교(틀, 후보, 바탕 고르기, 옮겨 붙이기) | backnotprop/pstack `architect`, `arena` |
 | `prompts/worker.md`, `SKILL.md`의 커밋 | 조금씩 구현하고 조각마다 커밋하는 규칙, 테스트 먼저, 단계를 건너뛰는 핑계와 실제 | addyosmani/agent-skills `incremental-implementation`, `test-driven-development` |
 | `prompts/reviewer.md`, `prompts/reviewer-plan.md`, `prompts/reviewer-code.md` | 증명 규칙, 동작 추적, 명세 대조, 테스트 뒤집기 실험, 영향 범위 | backnotprop/pstack `interrogate`, `how`, `blast-radius`; mattpocock/skills `code-review`; addyosmani/agent-skills `code-review-and-quality` |
-| `stages/5-review.md` | 다섯 관점의 검토, 코드 냄새 목록 | addyosmani/agent-skills `code-review-and-quality`; mattpocock/skills `code-review` |
+| `stages/5-review.md` | 다섯 관점의 검토 | addyosmani/agent-skills `code-review-and-quality`; mattpocock/skills `code-review` |
 | `references/domains/security.md` | 위협 모델, 입력 검증, 권한, 비밀값, SSRF, 파괴적 경로 확인, 개인정보, LLM 기능, 의존성 감사 | addyosmani/agent-skills `security-and-hardening` |
 | `references/domains/performance.md` | 측정 먼저, 증상별 측정, Core Web Vitals, 백엔드·프런트엔드 기준 | addyosmani/agent-skills `performance-optimization` |
 | `references/domains/performance.md` | 측정 장치, 가설 하나씩, 유지와 되돌리기, 시도 기록, 숫자를 믿기 전의 점검 | backnotprop/pstack `benchmark-checklist`, `poteto-mode`의 성능 플레이북 |
