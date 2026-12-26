@@ -629,6 +629,7 @@ def start(command):
             plan, _ = ask("plan", "계획", prompt(
                 "plan", f"## 사용자의 요청\n\n{RUN.request}", done and f"이미 끝난 작업. 남은 것만 계획한다. 여기 적힌 확인은 뒤 작업에도 계속 돌린다:\n{done}",
                 seen.exists() and f"사용자가 이미 본 계획: {seen}. 확인 스크립트의 경로도 그 안에 있다. 뒤에 한 말 때문에 달라지는 것만 고치고 나머지는 그대로 둔다.",
+                state.get("doing") and unfinished() and "작업 폴더에 앞 세션이 하다 만 변경이 있다. `git status`와 `git diff`로 보고, 이어받을 작업이 없으면 되돌리는 작업을 넣는다.",
                 f"확인 스크립트를 쓸 폴더: {os.path.realpath(drafts)}"), PLAN)
             for number, task in enumerate(plan["tasks"], 1):
                 task["check"] = keep(task["check"], number)

@@ -448,6 +448,7 @@ class Loop(unittest.TestCase):
                 self.loop("run", code=1)
                 self.said = "하나만 남겨"
                 self.start(plan(), reviewed())
+                self.assertEqual(["하다 만 변경" in self.calls()[n]["prompt"] for n in (0, -1)], [False, True])
                 before = len(self.calls())
                 out = self.loop("run", code=1)
                 self.assertIn("끝내지 못한 변경", out)
