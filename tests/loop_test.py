@@ -44,8 +44,8 @@ def task(title, check, tier="light", do="만든다"):
     return {"title": title, "tier": tier, "files": [], "do": do, "check": check}
 
 
-def plan(*tasks, suite="", questions=()):
-    return {"answer": {"questions": list(questions), "decisions": ["계획이 정한 것"], "suite": suite, "tasks": list(tasks), "later": []}}
+def plan(*tasks, suite="", questions=(), outdated=()):
+    return {"answer": {"questions": list(questions), "decisions": ["계획이 정한 것"], "suite": suite, "tasks": list(tasks), "later": [], "outdated": list(outdated)}}
 
 
 def built(do, message="feat: x", blocked="", summary="바꿈"):
@@ -267,6 +267,20 @@ class Loop(unittest.TestCase):
         self.assertIn("- 통과: 하나\n- 통과: 둘", self.loop("run"))
         self.assertIn("grep -q one code.txt", self.calls()[-1]["prompt"])
 
+    def test_replanning_can_retire_a_check_the_new_request_contradicts(self):
+        self.start(plan(task("CSV", "grep -q CSV code.txt"), task("제목", "grep -q title new.txt"), task("메뉴", "false", "heavy")),
+                   built("echo CSV > code.txt"), built("echo title > new.txt"), built("", blocked="무엇?"))
+        self.loop("run", code=1)
+        self.said = "CSV 대신 JSON으로, 메뉴는 빼"
+        out = self.start(plan(task("JSON", "grep -q JSON code.txt"), outdated=["작업 1-1"]), built("echo JSON > code.txt; rm new.txt"), built("echo title > new.txt"), reviewed())
+        self.assertIn("작업 1-1: CSV", self.calls()[4]["prompt"])
+        self.assertIn("확인: `grep -q CSV code.txt`", self.calls()[4]["prompt"])
+        self.assertIn("'CSV'의 확인은 요청이 바뀌어", out)
+        out = self.loop("run")
+        self.assertIn("- 통과: 제목\n- 통과: JSON", out)  # 어긋나지 않는 확인은 계속 판정한다
+        self.assertIn("'CSV'의 확인은 요청이 바뀌어", out)
+        self.assertNotIn("grep -q CSV", self.calls()[-1]["prompt"])
+
     def test_repository_path_with_a_space(self):
         self.repo = self.repo.rename(self.home / "my project")
         self.start({**plan(task("하나", "DRAFTS/1.sh")), "do": "echo grep -q one code.txt > DRAFTS/1.sh"}, built("echo one >> code.txt"), reviewed())
@@ -399,6 +413,7 @@ class Loop(unittest.TestCase):
         self.git("switch", "-qc", "work")
         self.put("code.txt", "one\n")
         self.git("commit", "-qam", "feat: mine")
+        self.loop("start", "monthly", "--check", "true", code=1)  # 같은 이름의 계획이 실패했어도 리뷰는 된다
         self.answers(reviewed("버그"), fixed("echo two >> code.txt"), reviewed())
         self.assertIn("버그", self.loop("review", "monthly", "--check", "test -f code.txt"))
         self.assertIn("+one", self.calls()[0]["prompt"])
@@ -458,6 +473,31 @@ class Loop(unittest.TestCase):
         self.said += "\n표로"
         self.start(plan(task("하나", "grep -q one code.txt")))
         self.assertEqual(self.calls()[-1]["prompt"].count("합계를 보여 줘"), 1)
+
+    def test_failed_replanning_does_not_run_the_old_plan(self):
+        self.start(plan(task("CSV", "grep -q CSV code.txt")))
+        self.said = "CSV 대신 JSON으로"
+        limit = {"why": "한도", "exit": 1}
+        self.assertIn("말 없이 `start monthly`", self.start(limit, limit, limit, code=1))
+        self.assertIn("`start monthly`부터 다시", self.loop("status"))
+        self.assertIn("`start monthly`부터 다시", self.loop("run", code=1))
+        self.put("code.txt", "고치던 것")
+        self.said = ""
+        self.loop("start", "monthly", code=1)
+        self.git("checkout", "-q", "code.txt")
+        self.loop("run", code=1)  # 계획 세션을 띄우기 전에 멈춰도 같다
+        self.start(plan(task("JSON", "grep -q JSON code.txt")), built("echo JSON >> code.txt"), reviewed())
+        self.assertIn("CSV 대신 JSON으로", self.calls()[-1]["prompt"])
+        self.assertIn("- 통과: JSON", self.loop("run"))
+
+    def test_request_for_another_workspace_stays_one_argument(self):
+        block = next(b for b in (LOOP.parent / "SKILL.md").read_text().split("```bash\n") if "orca worktree create" in b).split("```")[0]
+        said = "버튼 이름을 'Save as'로, don't와 $(echo x)와 \"`y`\"는 그대로"
+        self.script("bin/orca", 'for last; do :; done; printf "%s" "$last"')
+        command = block.replace("<이름>", "n").replace("<에이전트>", "claude").replace("<사용자의 말>", said)
+        for shell in filter(os.path.exists, ("/bin/bash", "/bin/zsh")):
+            done = subprocess.run([shell, "-c", command], env=self.env, capture_output=True, text=True)
+            self.assertEqual(done.stdout, f"/orca-dev {said}", done.stderr)
 
     def test_start_without_a_request_does_not_wait_forever(self):
         quiet, _ = os.pipe()
