@@ -227,6 +227,15 @@ def default_branch():
     return next((n for n in names if n in known), None)
 
 
+def stage():
+    """이 일의 변경을 모두 담고, 담은 내용의 해시를 준다."""
+    git("add", "-u")
+    new = sorted(untracked() - set(RUN.state["untracked"]))
+    if new:
+        git("add", "--", *new)
+    return git("write-tree")
+
+
 def commit(message, commands):
     """확인을 통과한 것만 커밋한다. (커밋, 통과하지 못한 이유)."""
     refused = ""
@@ -234,17 +243,14 @@ def commit(message, commands):
         failed = [f"{fence(call(c))}\n출력:\n```text\n{out}\n```" for c, (ok, out) in ((c, check(c)) for c in commands) if not ok]
         if failed:
             return None, "\n\n".join(failed) + refused
-        git("add", "-u")
-        new = sorted(untracked() - set(RUN.state["untracked"]))
-        if new:
-            git("add", "--", *new)
+        tree = stage()
         if not git("diff", "--cached", "--name-only"):
             return None, ""
         done = subprocess.run(["git", "commit", "-q", "-F", "-"], cwd=ROOT, input=message, capture_output=True, text=True)
         if not done.returncode:
             return head(), ""
         refused = f"\n\n커밋 훅이 거절했다:\n```text\n{tail(done.stdout + done.stderr) or f'출력 없이 종료 코드 {done.returncode}'}\n```"
-        if not git("diff", "--name-only"):
+        if stage() == tree:
             break  # 코드를 정리하는 훅은 고쳐 놓고 거절한다. 그때만 고친 것을 확인하고 담아 한 번 더 한다
     return None, refused.strip()
 

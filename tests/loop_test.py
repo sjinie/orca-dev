@@ -234,6 +234,12 @@ class Loop(unittest.TestCase):
         self.loop("run")  # 훅이 남긴 변경을 리뷰어가 바꾼 것으로 보지도 않는다
         self.assertEqual(self.git("show", "HEAD:code.txt"), "base\none\n정리됨")
 
+    def test_formatting_hook_that_stages_its_changes_costs_no_extra_session(self):
+        self.script("repo/.git/hooks/pre-commit", "grep -q 정리됨 code.txt || { echo 정리됨 >> code.txt; git add code.txt; exit 1; }")
+        self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), reviewed())
+        self.loop("run")
+        self.assertEqual(self.git("show", "HEAD:code.txt"), "base\none\n정리됨")
+
     def test_formatting_hook_that_breaks_the_check_is_not_committed(self):
         self.script("repo/.git/hooks/pre-commit", "grep -qx one code.txt && { sed 's/^one$/  one/' code.txt > tmp && mv tmp code.txt; echo 정리함; exit 1; }; exit 0")
         self.start(plan(task("하나", "grep -qx one code.txt")), built("echo one >> code.txt"), built(""))
