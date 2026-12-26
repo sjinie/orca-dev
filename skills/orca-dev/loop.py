@@ -157,8 +157,12 @@ def execute(argv, text, limit, log):
 
 def ask(role, step, prompt, schema):
     """새 세션 하나에 맡기고 답을 받는다. 형식에 맞는 답이 없으면 종료 코드와 상관없이 실패고, 다음 줄의 모델이 이어받는다."""
-    failed, lines = [], models()
-    for cli, model, effort in lines[role] + (lines["heavy"] if role == "light" else []):
+    failed, table = [], models()
+    lines = table[role] + (table["heavy"] if role == "light" else [])
+    if role == "review":  # 이번에 코드를 쓴 CLI는 맨 뒤로. 한도 때문에 다른 회사가 구현을 이어받았을 수 있다
+        writers = {r["by"].split()[0] for r in RUN.state["steps"].values() if r.get("commit")}
+        lines = sorted(lines, key=lambda line: line[0] in writers)
+    for cli, model, effort in lines:
         who = cli if model == "-" else f"{cli} {model}"
         folder = RUN.dir / "log"
         folder.mkdir(exist_ok=True)
@@ -225,20 +229,21 @@ def default_branch():
 
 def commit(message):
     """(커밋, 훅이 거절한 이유)."""
-    git("add", "-u")
-    new = sorted(untracked() - set(RUN.state["untracked"]))
-    if new:
-        git("add", "--", *new)
-    if not git("diff", "--cached", "--name-only"):
-        return None, ""
-    done = subprocess.run(["git", "commit", "-q", "-F", "-"], cwd=ROOT, input=message, capture_output=True, text=True)
-    if done.returncode:  # 훅은 아무 말 없이 거절하기도 한다
-        return None, tail(done.stdout + done.stderr) or f"출력 없이 종료 코드 {done.returncode}"
-    return head(), ""
+    for _ in range(2):  # 코드를 정리하는 훅은 고쳐 놓고 거절한다. 고친 것까지 담아 한 번 더 하면 통과한다
+        git("add", "-u")
+        new = sorted(untracked() - set(RUN.state["untracked"]))
+        if new:
+            git("add", "--", *new)
+        if not git("diff", "--cached", "--name-only"):
+            return None, ""
+        done = subprocess.run(["git", "commit", "-q", "-F", "-"], cwd=ROOT, input=message, capture_output=True, text=True)
+        if not done.returncode:
+            return head(), ""
+    return None, tail(done.stdout + done.stderr) or f"출력 없이 종료 코드 {done.returncode}"
 
 
 class Run:
-    """.git/orca-dev/<이름>/. 요청, 계획, 기록이 모두 여기 있어서 어느 대화에서든 이어진다."""
+    """이 워크스페이스의 git 폴더 아래 orca-dev/<이름>/. 요청, 계획, 기록이 모두 여기 있어서 어느 대화에서든 이어진다."""
 
     def __init__(self, folder):
         self.dir = folder
@@ -384,7 +389,7 @@ def build(number, task):
     if task["check"] and not dirty() and check(task["check"])[0]:
         RUN.state["weak"].append(task["check"])
     weak = task["check"] in RUN.state["weak"]
-    others = [t["title"] for t in plan["tasks"] if t is not task]
+    others = [t["title"] for n, t in enumerate(plan["tasks"], 1) if n != number]
     text = prompt(
         "build",
         f"## 사용자의 요청\n\n{RUN.request}",
@@ -403,7 +408,7 @@ def judge(step, name, base, *sections):
     """리뷰어에게는 요청, 변경, 스크립트가 돌린 결과만 준다. 구현한 쪽의 설명과 계획은 주지 않는다."""
     if step in RUN.state["steps"]:
         return
-    at, diff = head(), git("diff", f"{base}..HEAD")
+    at, before, diff = head(), dirty(), git("diff", f"{base}..HEAD")
     ran = []
     for command in checks():
         ok, out = check(command)
@@ -416,7 +421,7 @@ def judge(step, name, base, *sections):
         ran and "## 스크립트가 방금 돌린 확인\n\n" + "\n".join(ran),
         extra and f"커밋되지 않은 파일이 있다. 이 변경에 필요한데 빠졌으면 must_fix다:\n{bullets(sorted(extra))}",
         f"## 변경 ({base[:9]}..{at[:9]})\n\n" + (f"```diff\n{diff}\n```" if len(diff) < INLINE_DIFF else f"커서 싣지 않았다. `git diff {base}..{at}`로 본다.")), REVIEW)
-    if head() != at or dirty():
+    if (head(), dirty()) != (at, before):
         stop(f"리뷰어가 작업 폴더를 바꿨다. 이 리뷰는 쓰지 않는다. 바뀐 것을 확인해 되돌리고 run을 다시 부른다.\n{dirty()}")
     RUN.finish(step, by=who, saw=at, **answer)
 
@@ -553,7 +558,7 @@ def open_run(file, fresh=False):
     if not text:
         stop(f"요청 파일이 없거나 비었다: {file}")
     name = re.sub(r"[^\w.-]+", "-", file.parent.name if file.name == "request.md" else file.stem).strip("-.")
-    folder = COMMON / "orca-dev" / name
+    folder = RECORDS / name
     folder.mkdir(parents=True, exist_ok=True)
     RUN = Run(folder)
     held = lock() or stop(f"{name}은 이미 돌고 있다. status로 본다.")
@@ -563,7 +568,7 @@ def open_run(file, fresh=False):
         RUN = Run(folder)
         held = lock()
     RUN.write("request.md", text + "\n")
-    POINTER.write_text(str(folder))
+    (RECORDS / ".current").write_text(name)
     return held
 
 
@@ -612,7 +617,7 @@ def status():
 
 
 def main():
-    global ROOT, COMMON, POINTER, RUN
+    global ROOT, RECORDS, RUN
     if os.environ.get("ORCA_DEV_LOOP"):
         stop("이 세션은 loop.py가 띄웠다. 맡은 단계만 하고 답한다.")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -637,15 +642,14 @@ def main():
     if top.returncode:
         stop("git 저장소 안에서 부른다.")
     ROOT = Path(top.stdout.strip())
-    COMMON = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir"))
-    POINTER = Path(git("rev-parse", "--absolute-git-dir")) / "orca-dev-run"
+    RECORDS = Path(git("rev-parse", "--absolute-git-dir")) / "orca-dev"
     for name in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(name, lambda *_: sys.exit(143))  # execute의 finally가 띄운 세션을 끝낸다
 
     if args.command in ("start", "review"):
         held = open_run(args.request, fresh=args.command == "review")
-    elif POINTER.exists():
-        RUN = Run(Path(POINTER.read_text()))
+    elif (RECORDS / ".current").exists():
+        RUN = Run(RECORDS / (RECORDS / ".current").read_text())
         if args.command == "status":
             return status()
         held = lock() or stop(f"{RUN.dir.name}은 이미 돌고 있다. status로 본다.")

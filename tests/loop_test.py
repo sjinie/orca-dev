@@ -143,6 +143,7 @@ class Loop(unittest.TestCase):
         self.loop("run")
         first, second, review = (c["prompt"] for c in self.calls()[1:])
         self.assertTrue("첫째 지시" in first and "둘째 지시" not in first and "둘째 지시" in second and "첫째 지시" not in second)
+        self.assertIn("다른 세션이 맡는 작업:\n- 둘\n\n", first)
         for hidden in ("비밀", "지시", "정한 것"):
             self.assertNotIn(hidden, review.split("## 사용자의 요청")[1])
         for given in ("합계를 보여 줘", "+one", "통과:\n```bash\ngrep -q two code.txt"):
@@ -226,6 +227,13 @@ class Loop(unittest.TestCase):
         self.assertIn("형식이 틀림", self.calls()[2]["prompt"])
         self.assertEqual(self.log(), ["feat: good"])
 
+    def test_formatting_hook_costs_no_extra_session(self):
+        self.script("repo/.git/hooks/pre-commit", "grep -q 정리됨 code.txt || { echo 정리됨 >> code.txt; exit 1; }")
+        self.script("repo/.git/hooks/post-commit", "echo 훅이 남긴 것 >> code.txt")
+        self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), reviewed())
+        self.loop("run")  # 훅이 남긴 변경을 리뷰어가 바꾼 것으로 보지도 않는다
+        self.assertEqual(self.git("show", "HEAD:code.txt"), "base\none\n정리됨")
+
     def test_silent_hook_refusal_is_a_failure(self):
         self.script("repo/.git/hooks/pre-commit", "exit 1")
         self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), built(""))
@@ -272,6 +280,7 @@ class Loop(unittest.TestCase):
         self.start(plan(task("하나", "grep -q one code.txt")), {"why": "usage limit reached", "exit": 1}, built("echo one >> code.txt"), reviewed())
         self.assertIn("하나 [codex]", self.loop("run"))
         self.assertIn("low", self.calls()[2]["argv"])  # heavy가 아니라 light의 다음 줄이다
+        self.assertEqual(self.calls()[3]["cli"], "claude")  # 구현이 codex로 넘어갔으니 리뷰는 codex가 아니다
 
     def test_light_that_cannot_answer_hands_over_to_heavy(self):
         (self.home / "config/orca-dev/models").write_text("plan claude opus\nheavy claude opus\nlight claude haiku\nreview codex\n")
@@ -407,6 +416,14 @@ class Loop(unittest.TestCase):
         self.assertNotIn("+one", self.calls()[-1]["prompt"])
         self.assertIn("+avg", self.calls()[-1]["prompt"])
         self.assertEqual(self.git("branch", "--show-current"), "monthly")
+
+    def test_workspaces_do_not_share_runs(self):
+        self.start(plan(task("하나", "grep -q one code.txt")))
+        self.git("worktree", "add", "-q", "-b", "other", str(self.home / "other"))
+        self.repo = self.home / "other"
+        self.assertIn("시작한 일이 없다", self.loop("status", code=1))
+        self.start(plan(task("다른 일", "grep -q two code.txt")), built("echo two >> code.txt"), reviewed())
+        self.assertIn("다른 일", self.loop("run"))
 
     def test_own_changes_and_nested_calls_are_refused(self):
         self.put("code.txt", "사용자가 고치던 것")
