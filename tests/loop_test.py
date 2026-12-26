@@ -234,6 +234,13 @@ class Loop(unittest.TestCase):
         self.loop("run")  # 훅이 남긴 변경을 리뷰어가 바꾼 것으로 보지도 않는다
         self.assertEqual(self.git("show", "HEAD:code.txt"), "base\none\n정리됨")
 
+    def test_formatting_hook_that_breaks_the_check_is_not_committed(self):
+        self.script("repo/.git/hooks/pre-commit", "grep -qx one code.txt && { sed 's/^one$/  one/' code.txt > tmp && mv tmp code.txt; echo 정리함; exit 1; }; exit 0")
+        self.start(plan(task("하나", "grep -qx one code.txt")), built("echo one >> code.txt"), built(""))
+        self.assertIn("통과하지 못했다", self.loop("run", code=1))
+        self.assertIn("커밋 훅이 코드를 바꾸고 거절했다:\n```text\n정리함", self.calls()[2]["prompt"])
+        self.assertEqual(self.log(), [])
+
     def test_silent_hook_refusal_is_a_failure(self):
         self.script("repo/.git/hooks/pre-commit", "exit 1")
         self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), built(""))
@@ -281,6 +288,22 @@ class Loop(unittest.TestCase):
         self.assertIn("하나 [codex]", self.loop("run"))
         self.assertIn("low", self.calls()[2]["argv"])  # heavy가 아니라 light의 다음 줄이다
         self.assertEqual(self.calls()[3]["cli"], "claude")  # 구현이 codex로 넘어갔으니 리뷰는 codex가 아니다
+
+    def test_unfinished_session_that_wrote_code_does_not_review_it(self):
+        for do in ("echo partial >> code.txt", "echo partial > new.txt"):
+            with self.subTest(do):
+                self.start(plan(task("하나", "grep -qx one code.txt")), {"why": "usage limit reached", "exit": 1, "do": do}, built("echo one > code.txt"), reviewed())
+                self.loop("run")
+                self.assertEqual([c["cli"] for c in self.calls()][-3:], ["claude", "codex", "agy"])
+                self.put("code.txt", "base\n")
+                self.git("commit", "-qam", "되돌림")
+
+    def test_fix_is_not_rechecked_by_the_cli_that_wrote_it(self):
+        (self.home / "bin/agy").unlink()
+        self.start(plan(task("하나", "grep -qx one code.txt")), built("echo one >> code.txt"), reviewed("버그"),
+                   {"why": "usage limit reached", "exit": 1}, fixed("echo fix >> code.txt"), reviewed())
+        self.loop("run")
+        self.assertEqual([c["cli"] for c in self.calls()], ["claude", "claude", "codex", "claude", "codex", "claude"])
 
     def test_light_that_cannot_answer_hands_over_to_heavy(self):
         (self.home / "config/orca-dev/models").write_text("plan claude opus\nheavy claude opus\nlight claude haiku\nreview codex\n")
@@ -401,6 +424,7 @@ class Loop(unittest.TestCase):
         loop.send_signal(signal.SIGTERM)
         loop.wait(10)
         self.assertEqual(subprocess.run(["pgrep", "-f", f"{self.home}/bin/claude"], capture_output=True).returncode, 1)
+        self.assertTrue(json.loads((self.repo / ".git/orca-dev/monthly/state.json").read_text())["spent"][-1]["wrote"])  # 끊긴 세션이 쓴 코드도 친다
         self.assertRegex(self.loop("status"), r"멈춰 있다[\s\S]*✓ 1. 하나[\s\S]*· 2. 둘")
         self.answers(built("echo two >> code.txt"), reviewed())
         self.loop("run")

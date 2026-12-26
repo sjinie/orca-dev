@@ -159,9 +159,9 @@ def ask(role, step, prompt, schema):
     """새 세션 하나에 맡기고 답을 받는다. 형식에 맞는 답이 없으면 종료 코드와 상관없이 실패고, 다음 줄의 모델이 이어받는다."""
     failed, table = [], models()
     lines = table[role] + (table["heavy"] if role == "light" else [])
-    if role == "review":  # 이번에 코드를 쓴 CLI는 맨 뒤로. 한도 때문에 다른 회사가 구현을 이어받았을 수 있다
-        writers = {r["by"].split()[0] for r in RUN.state["steps"].values() if r.get("commit")}
-        lines = sorted(lines, key=lambda line: line[0] in writers)
+    if role == "review":  # 이번에 코드를 쓴 CLI는 뒤로, 재확인할 수정을 쓴 CLI는 맨 뒤로. 끝내지 못한 세션이 쓴 코드도 친다
+        wrote = [(s["step"], s["by"].split()[0]) for s in RUN.state["spent"] if s.get("wrote")]
+        lines = sorted(lines, key=lambda line: (("수정", line[0]) in wrote, line[0] in {cli for _, cli in wrote}))
     for cli, model, effort in lines:
         who = cli if model == "-" else f"{cli} {model}"
         folder = RUN.dir / "log"
@@ -174,14 +174,21 @@ def ask(role, step, prompt, schema):
         flags = (["--model", model] if model != "-" else []) + (["--effort", effort] if effort != "-" else [])
         at = 2 if cli == "codex" else 1  # codex에서는 exec의 옵션이다
         show(f"{step} ({who})")
-        began = time.time()
-        code, stdout, stderr = execute(argv[:at] + flags + argv[at:], text, SESSION_LIMIT, log)
+        builds = role in ("light", "heavy")
+        began, before = time.time(), builds and snapshot()
+        spent = {"step": step, "by": who, "tokens": 0, "seconds": 0, "done": False}
+        try:
+            code, stdout, stderr = execute(argv[:at] + flags + argv[at:], text, SESSION_LIMIT, log)
+        finally:  # 도중에 끊겨도 누가 코드를 썼는지는 남긴다
+            spent.update(seconds=round(time.time() - began), wrote=builds and snapshot() != before)
+            RUN.state["spent"].append(spent)
+            RUN.save()
         try:
             answer, fresh, why = read(stdout, out)
         except (ValueError, KeyError, IndexError):
             answer, fresh, why = None, 0, None
         done = code == 0 and isinstance(answer, dict) and all(k in answer for k in schema["required"])
-        RUN.state["spent"].append({"step": step, "by": who, "tokens": fresh, "seconds": round(time.time() - began), "done": done})
+        spent.update(tokens=fresh, done=done)
         RUN.save()
         if done:
             return answer, who
@@ -220,6 +227,12 @@ def unfinished():
     return dirty() or untracked() - set(RUN.state["untracked"])
 
 
+def snapshot():
+    """작업 폴더의 지금 모습. 세션 앞뒤로 비교해 코드를 썼는지 안다."""
+    new = untracked() - set(RUN.state["untracked"])
+    return head(), git("diff", "HEAD"), {name: os.lstat(f"{ROOT}/{name}").st_mtime_ns for name in new}
+
+
 def default_branch():
     ref = subprocess.run(["git", "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"], cwd=ROOT, capture_output=True, text=True)
     names = [ref.stdout.strip(), "main", "master"]
@@ -227,19 +240,32 @@ def default_branch():
     return next((n for n in names if n in known), None)
 
 
-def commit(message):
-    """(커밋, 훅이 거절한 이유)."""
-    for _ in range(2):  # 코드를 정리하는 훅은 고쳐 놓고 거절한다. 고친 것까지 담아 한 번 더 하면 통과한다
-        git("add", "-u")
-        new = sorted(untracked() - set(RUN.state["untracked"]))
-        if new:
-            git("add", "--", *new)
+def stage():
+    """이 일의 변경을 모두 담고, 담긴 내용의 해시를 돌려준다."""
+    git("add", "-u")
+    new = sorted(untracked() - set(RUN.state["untracked"]))
+    if new:
+        git("add", "--", *new)
+    return git("write-tree")
+
+
+def commit(message, commands):
+    """확인을 통과한 것만 커밋한다. (커밋, 통과하지 못한 [(명령, 출력)], 훅이 거절한 이유)."""
+    tree, refused = None, ""
+    for _ in range(2):  # 코드를 정리하는 훅은 고쳐 놓고 거절한다. 고친 것도 확인을 통과하면 담아 한 번 더 한다
+        if tree and stage() == tree:
+            break
+        failed = [(c, out) for c, (ok, out) in ((c, check(c)) for c in commands) if not ok]
+        if failed:
+            return None, failed, refused
+        tree = stage()
         if not git("diff", "--cached", "--name-only"):
-            return None, ""
+            return None, [], ""
         done = subprocess.run(["git", "commit", "-q", "-F", "-"], cwd=ROOT, input=message, capture_output=True, text=True)
         if not done.returncode:
-            return head(), ""
-    return None, tail(done.stdout + done.stderr) or f"출력 없이 종료 코드 {done.returncode}"
+            return head(), [], ""
+        refused = tail(done.stdout + done.stderr) or f"출력 없이 종료 코드 {done.returncode}"
+    return None, [], refused
 
 
 class Run:
@@ -373,11 +399,11 @@ def work(step, tiers, text, schema, commands, **record):
         if answer["blocked"]:
             stop(f"{step}: {who}이 정하지 못하고 멈췄다.\n{answer['blocked']}\n\n{wrong_check()} 사용자가 정할 일이면 묻고, {again()}")
         show(f"{step} 확인")
-        failed = [(c, out) for c, (ok, out) in ((c, check(c)) for c in commands) if not ok]
-        sha, refused = (None, "") if failed else commit(answer["commit_message"])
+        sha, failed, refused = commit(answer["commit_message"], commands)
         if not failed and not refused:
             return RUN.finish(step, by=who, commit=sha, **record, **{k: v for k, v in answer.items() if k not in ("commit_message", "blocked")})
-        why = "\n\n".join(f"{fence(call(c))}\n출력:\n```text\n{out}\n```" for c, out in failed) or f"커밋 훅이 거절했다:\n```text\n{refused}\n```"
+        why = "\n\n".join([f"{fence(call(c))}\n출력:\n```text\n{out}\n```" for c, out in failed] + (
+            [f"커밋 훅이 {'코드를 바꾸고 ' if failed else ''}거절했다:\n```text\n{refused}\n```"] if refused else []))
         note = f"## 앞 세션이 통과하지 못한 것\n\n{why}\n\n원인을 찾아 고친다."
     stop(f"{step}: 두 세션이 시도했지만 통과하지 못했다. 그대로 다시 부르면 또 실패한다.\n{wrong_check()} 아니면 사용자에게 알린다.\n\n{why}")
 
