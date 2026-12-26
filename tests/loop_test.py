@@ -518,7 +518,7 @@ class Loop(unittest.TestCase):
         self.assertIn("- 통과: JSON", self.loop("run"))
 
     def test_request_for_another_workspace_stays_one_argument(self):
-        block = next(b for b in (LOOP.parent / "SKILL.md").read_text().split("```bash\n") if "orca worktree create" in b).split("```")[0]
+        block = next(b for b in (LOOP.parent / "SKILL.md").read_text().split("```bash\n") if "orca worktree create" in b).split("```")[0].replace("\n  ", "\n").strip()
         said = "버튼 이름을 'Save as'로, don't와 $(echo x)와 \"`y`\"는 그대로"
         self.script("bin/orca", 'for last; do :; done; printf "%s" "$last"')
         command = block.replace("<이름>", "n").replace("<에이전트>", "claude").replace("<사용자의 말>", said)
