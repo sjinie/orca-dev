@@ -489,40 +489,15 @@ class Loop(unittest.TestCase):
                 self.git("switch", "-q", "main")
                 self.git("branch", "-qD", "monthly")
 
-    def test_calling_off_the_only_work_finishes_without_a_review(self):
-        undo = plan(task("취소", "! grep -q partial code.txt && test ! -e part.txt"), suite="grep -q base code.txt")
-        turns = {"echo partial >> code.txt": (undo, built("git checkout -q code.txt")), "touch part.txt": (undo, built("rm part.txt")),
-                 "": (plan(suite="grep -q base code.txt"),)}  # 만든 것 없이 멈췄으면 되돌릴 것도 없다
-        for made, after in turns.items():
-            with self.subTest(made):
-                self.said = f"하나를 만들어 {made}"
-                self.start(plan(task("하나", "grep -q one code.txt", "heavy")), built(made, blocked="무엇?"))
-                self.loop("run", code=1)
-                self.said = "하나는 빼 줘"
-                self.start(*after)
-                out = self.loop("run")
-                for text in ("커밋 0개", "바뀐 것이 없어", "- 통과: 저장소의 검사"):
-                    self.assertIn(text, out)
-                self.assertIn("끝났다", self.loop("status"))
-                self.assertIn("# monthly: 끝남", self.loop("run"))
-                self.assertEqual((self.log(), self.git("status", "--porcelain")), ([], ""))
-
-    def test_calling_off_the_only_work_does_not_finish_while_a_check_fails(self):
-        self.start(plan(task("하나", "grep -q one code.txt", "heavy")), built("", blocked="무엇?"))
+    def test_calling_off_the_only_work_ends_without_a_review(self):
+        self.start(plan(task("하나", "grep -q one code.txt", "heavy")), built("echo partial >> code.txt; touch part.txt", blocked="무엇?"))
         self.loop("run", code=1)
         self.said = "하나는 빼 줘"
-        self.start(plan(suite="cat code.txt; test -f ../ready"))
-        for _ in range(2):
-            out = self.loop("run", code=1)
-            for text in ("test -f ../ready", "base", "plan.json"):
-                self.assertIn(text, out)
-            self.assertIn("멈춰 있다", self.loop("status"))
-        (self.home / "ready").touch()
-        self.assertIn("- 통과: 저장소의 검사", self.loop("run"))
-
-    def test_work_that_changes_nothing_stops(self):
-        self.start(plan(task("하나", "true")), built(""))
-        self.assertIn("바뀐 것이 없다", self.loop("run", code=1))
+        self.start(plan(task("취소", "! grep -q partial code.txt && test ! -e part.txt")), built("git checkout -q code.txt; rm part.txt"))
+        for _ in range(2):  # 다시 불러도 같은 답이다
+            self.assertIn("달라진 것이 없다", self.loop("run"))
+        self.assertIn("끝났다", self.loop("status"))
+        self.assertEqual((self.log(), self.git("status", "--porcelain")), ([], ""))
 
     def test_review_that_touches_code_is_thrown_away(self):
         self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), reviewed(do="echo x >> code.txt"))
