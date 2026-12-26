@@ -1,0 +1,346 @@
+#!/usr/bin/env python3
+"""loop.py의 규칙을 가짜 CLI로 확인한다. 모델은 부르지 않는다.   python3 tests/loop_test.py"""
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+LOOP = Path(__file__).resolve().parent.parent / "skills/orca-dev/loop.py"
+
+# claude, codex, agy, orca를 흉내 낸다. 부를 때마다 받은 것을 calls에 적고, answers의 다음 답을 그 CLI의 형식으로 낸다.
+FAKE = f"""#!{sys.executable}
+import json, os, subprocess, sys
+name, home = os.path.basename(sys.argv[0]), os.environ["FAKE"]
+if name == "orca":
+    memo = os.path.join(home, "memo")
+    if sys.argv[2] == "set": open(memo, "w").write(sys.argv[sys.argv.index("--comment") + 1])
+    print(json.dumps({{"result": {{"worktree": {{"comment": open(memo).read() if os.path.exists(memo) else ""}}}}}})); sys.exit()
+prompt = sys.argv[-1] if name == "agy" else sys.stdin.read()
+number = len(os.listdir(os.path.join(home, "calls")))
+json.dump({{"cli": name, "argv": sys.argv[1:], "prompt": prompt}}, open(os.path.join(home, "calls", f"{{number:02d}}"), "w"))
+turn = json.load(open(os.path.join(home, "answers")))[number]
+subprocess.run(turn.get("do", ""), shell=True, check=True)
+answer, use = turn.get("answer"), {{"input_tokens": 1000, "output_tokens": 500}}
+if name == "claude": print(json.dumps({{"structured_output": answer, "result": turn.get("why"), "usage": use}}))
+if name == "agy": print(json.dumps({{"status": "SUCCESS", "structured_output": answer, "denied_actions": turn.get("why"), "usage": use}}))
+if name == "codex":
+    if answer: open(sys.argv[sys.argv.index("-o") + 1], "w").write(json.dumps(answer))
+    print(json.dumps({{"type": "turn.completed", "usage": use}} if answer else {{"type": "error", "message": turn.get("why")}}))
+sys.exit(turn.get("exit", 0))
+"""
+
+
+def task(title, check, tier="light", do="만든다"):
+    return {"title": title, "tier": tier, "files": [], "do": do, "check": check}
+
+
+def plan(*tasks, suite="", questions=()):
+    return {"answer": {"questions": list(questions), "decisions": ["계획이 정한 것"], "suite": suite, "tasks": list(tasks), "later": []}}
+
+
+def built(do, message="feat: x", blocked="", summary="바꿈"):
+    return {"do": do, "answer": {"summary": summary, "commit_message": message, "decisions": ["구현이 정한 것"], "blocked": blocked}}
+
+
+def fixed(do, *declined, message="fix: x"):
+    return {"do": do, "answer": {"fixed": ["고침"], "declined": [{"title": t, "reason": "재현되지 않음"} for t in declined], "commit_message": message, "blocked": ""}}
+
+
+def reviewed(*bugs, do=""):
+    finding = lambda title: dict.fromkeys(("where", "why", "repro", "output", "smallest_fix"), "-") | {"title": title}
+    return {"do": do, "answer": {"must_fix": [finding(b) for b in bugs], "tell_user": ["드문 것"], "checked": [], "not_checked": []}}
+
+
+class Loop(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name).resolve()
+        for folder in ("bin", "calls", "repo", "config/orca-dev"):
+            (self.home / folder).mkdir(parents=True)
+        for cli in ("claude", "codex", "agy", "orca"):
+            (self.home / "bin" / cli).write_text(FAKE)
+            (self.home / "bin" / cli).chmod(0o755)
+        self.repo = self.home / "repo"
+        self.env = {"PATH": f"{self.home}/bin:/usr/bin:/bin:/usr/sbin", "HOME": str(self.home), "FAKE": str(self.home),
+                    "XDG_CONFIG_HOME": f"{self.home}/config", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.name", "t")
+        self.git("config", "user.email", "t@example.invalid")
+        self.put("code.txt", "base\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "base")
+        self.request = self.home / "monthly.md"
+        self.request.write_text("합계를 보여 줘\n")
+
+    def put(self, name, text):
+        (self.repo / name).write_text(text)
+
+    def git(self, *args):
+        return subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True, capture_output=True, text=True).stdout.strip()
+
+    def answers(self, *turns):
+        """지금부터 부를 세션들의 답. 이미 부른 것 뒤에 이어진다."""
+        file = self.home / "answers"
+        before = json.loads(file.read_text()) if file.exists() else []
+        file.write_text(json.dumps(before[:len(self.calls())] + list(turns)))
+
+    def calls(self):
+        return [json.loads(f.read_text()) for f in sorted((self.home / "calls").iterdir())]
+
+    def loop(self, *args, code=0, **env):
+        done = subprocess.run([LOOP, *args], cwd=self.repo, env={**self.env, **env}, capture_output=True, text=True)
+        self.assertEqual(done.returncode, code, done.stdout + done.stderr)
+        return done.stdout + done.stderr
+
+    def start(self, *turns):
+        self.answers(*turns)
+        return self.loop("start", str(self.request))
+
+    def log(self):
+        return self.git("log", "--reverse", "--format=%s", "main..HEAD").splitlines()
+
+    # ── 정상 흐름 ──
+
+    def test_whole_run(self):
+        self.put("note.txt", "사용자의 메모")
+        out = self.start(plan(task("하나", "grep -q one code.txt"), task("둘", "test -f new.txt", "heavy"), suite="test -f code.txt"),
+                         built("echo one >> code.txt", "feat: one"), built("echo two > new.txt", "feat: two"), reviewed())
+        self.assertIn("1. 하나 [light]", out)
+        self.assertIn("계획이 정한 것", out)
+        self.assertEqual(self.git("branch", "--show-current"), "main")
+        out = self.loop("run")
+        self.assertEqual(self.git("branch", "--show-current"), "monthly")  # 기본 브랜치에는 커밋하지 않는다
+        self.assertEqual(self.log(), ["feat: one", "feat: two"])
+        self.assertEqual(self.git("status", "--porcelain"), "?? note.txt")  # 새 파일은 커밋하고 사용자의 파일은 그대로 둔다
+        self.assertEqual([c["cli"] for c in self.calls()], ["claude", "claude", "claude", "codex"])
+        self.assertEqual([c["argv"][1] for c in self.calls()[:3]], ["opus", "haiku", "opus"])
+        for text in ("하나 [claude haiku]: 바꿈", "구현이 정한 것", "드문 것", "계획 2K, 작업 3K, 리뷰 2K"):
+            self.assertIn(text, out)
+        self.assertEqual(self.loop("run").count("feat"), 0)  # 끝난 일은 다시 하지 않는다
+        self.assertEqual(len(self.calls()), 4)
+
+    def test_each_session_gets_only_its_part(self):
+        self.start(plan(task("하나", "grep -q one code.txt", do="첫째 지시"), task("둘", "grep -q two code.txt", do="둘째 지시")),
+                   built("echo one >> code.txt", "feat: 비밀 설명", summary="비밀 요약"), built("echo two >> code.txt"), reviewed())
+        self.loop("run")
+        first, second, review = (c["prompt"] for c in self.calls()[1:])
+        self.assertTrue("첫째 지시" in first and "둘째 지시" not in first and "둘째 지시" in second and "첫째 지시" not in second)
+        for hidden in ("비밀", "지시", "정한 것"):
+            self.assertNotIn(hidden, review.split("## 사용자의 요청")[1])
+        for given in ("합계를 보여 줘", "+one", "통과:\n```bash\ngrep -q two code.txt"):
+            self.assertIn(given, review)
+
+    def test_small_job_skips_planner(self):
+        self.answers(built("echo one >> code.txt"), reviewed())
+        self.loop("start", str(self.request), "--as", "light", "--check", "grep -q one code.txt")
+        self.loop("run")
+        self.assertEqual([c["cli"] for c in self.calls()], ["claude", "codex"])
+
+    # ── 확인 명령이 판정한다 ──
+
+    def test_light_failure_goes_to_heavy(self):
+        self.start(plan(task("하나", "echo 아직; grep -q one code.txt")), built("echo wrong >> code.txt"), built("echo one >> code.txt"), reviewed())
+        self.assertIn("하나 [claude opus]", self.loop("run"))
+        self.assertEqual([c["argv"][1] for c in self.calls()[1:3]], ["haiku", "opus"])
+        self.assertIn("출력:\n```text\n아직", self.calls()[2]["prompt"])
+        self.assertEqual(len(self.log()), 1)
+
+    def test_two_failures_stop_without_commit(self):
+        self.start(plan(task("하나", "grep -q one code.txt")), built("echo a >> code.txt"), built("echo b >> code.txt"))
+        self.assertIn("통과하지 못했다", self.loop("run", code=1))
+        self.assertEqual((self.log(), self.git("status", "--porcelain")), ([], "M code.txt"))
+        self.answers(built("echo one >> code.txt"), reviewed())
+        self.loop("run")  # 앞의 변경을 되돌리지 않고 이어서 한다
+        self.assertIn("끊긴 앞 세션의 변경", self.calls()[3]["prompt"])
+        self.assertIn("a\nb\none", (self.repo / "code.txt").read_text())
+
+    def test_check_that_already_passes_is_flagged(self):
+        self.start(plan(task("하나", "true")), built("echo one >> code.txt"), reviewed())
+        self.assertIn("구현 전에도 통과하던 명령", self.loop("run"))
+        self.assertIn("새 동작의 증거가 되지 못하니", self.calls()[1]["prompt"])
+        self.assertIn("구현 전에도 통과하던 명령", self.calls()[2]["prompt"])
+
+    def test_broken_suite_stops_before_building(self):
+        self.start(plan(task("하나", "grep -q one code.txt"), suite="echo 모듈 없음; false"))
+        self.assertIn("모듈 없음", self.loop("run", code=1))
+        self.assertEqual(len(self.calls()), 1)
+
+    def test_commit_hook_refusal_is_a_failure(self):
+        hook = self.repo / ".git/hooks/commit-msg"
+        hook.write_text("#!/bin/sh\ngrep -q '^feat' \"$1\" || { echo 형식이 틀림; exit 1; }\n")
+        hook.chmod(0o755)
+        self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt", "bad"), built("", "feat: good"), reviewed())
+        self.loop("run")
+        self.assertIn("형식이 틀림", self.calls()[2]["prompt"])
+        self.assertEqual(self.log(), ["feat: good"])
+
+    @unittest.skipUnless(shutil.which("sandbox-exec"), "macOS에서만 막는다")
+    def test_checks_run_behind_a_wall(self):
+        outside = Path.home() / ".orca-dev-wall-test"  # 임시 폴더 안의 가짜 홈은 원래 쓸 수 있다
+        self.addCleanup(outside.unlink, missing_ok=True)
+        escapes = (f"touch {outside}", "git commit -q --allow-empty -m x", "curl -s -m 3 https://example.com")
+        check = "; ".join(["grep -q one code.txt", "rm $(mktemp)", *(f"if {e}; then exit 1; fi" for e in escapes)])
+        self.start(plan(task("하나", check)), built("echo one >> code.txt"), reviewed())
+        self.loop("run")
+
+    # ── 끝나지 못한 세션은 성공이 아니다 ──
+
+    def test_quota_moves_to_next_line_not_next_tier(self):
+        self.start(plan(task("하나", "grep -q one code.txt")), {"why": "usage limit reached", "exit": 1}, built("echo one >> code.txt"), reviewed())
+        self.assertIn("하나 [codex]", self.loop("run"))
+        self.assertIn("low", self.calls()[2]["argv"])  # heavy가 아니라 light의 다음 줄이다
+
+    def test_exit_zero_without_answer_is_a_failure(self):
+        (self.home / "config/orca-dev/models").write_text("plan agy\nheavy agy g x\nlight agy\nreview claude\n")
+        self.start(plan(task("하나", "grep -q one code.txt", "heavy")), {"why": [{"action": "write_file"}]})
+        self.assertIn("write_file", self.loop("run", code=1))
+        self.assertEqual(self.log(), [])
+        self.answers(built("echo one >> code.txt"), {"why": "Prompt is too long"})
+        self.assertIn("Prompt is too long", self.loop("run", code=1))
+        self.answers(reviewed())
+        self.assertIn("리뷰", self.loop("run"))
+        self.assertEqual(self.log(), ["feat: x"])
+
+    def test_unknown_model_line_is_refused(self):
+        (self.home / "config/orca-dev/models").write_text("planner claude\n")
+        self.assertIn("모르는 줄", self.loop("models", code=1))
+
+    # ── 사용자에게 묻기 ──
+
+    def test_question_waits_for_the_user(self):
+        ask = {"question": "빈 달도 보일까?", "recommended": "안 보인다"}
+        self.assertIn("추천: 안 보인다", self.start(plan(task("하나", "grep -q one code.txt"), questions=[ask])))
+        self.assertIn("빈 달도 보일까?", self.loop("run", code=1))
+        self.answers(built("echo one >> code.txt"), reviewed())
+        self.loop("run", "--agreed")  # 추천대로면 다시 계획하지 않는다
+        self.assertIn("빈 달도 보일까? → 안 보인다", self.calls()[-1]["prompt"])
+
+    def test_blocked_light_asks_heavy_then_user(self):
+        self.start(plan(task("하나", "grep -q one code.txt")), built("", blocked="둘 중 무엇?"), built("echo half >> code.txt", blocked="사용자가 정해야 함"))
+        self.assertIn("사용자가 정해야 함", self.loop("run", code=1))
+        self.assertIn("둘 중 무엇?", self.calls()[2]["prompt"])
+        self.request.write_text("합계를 보여 줘\n\n왼쪽 것으로 해\n")
+        self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), reviewed())
+        self.assertIn("왼쪽 것으로 해", self.calls()[-1]["prompt"])
+        self.loop("run")
+        self.assertIn("왼쪽 것으로 해", self.calls()[-1]["prompt"])  # 리뷰어도 나중에 정한 것을 안다
+
+    def test_agreed_answer_survives_replanning(self):
+        self.start(plan(task("하나", "grep -q one code.txt", "heavy"), questions=[{"question": "빈 달?", "recommended": "안 보인다"}]), built("", blocked="모르겠다"))
+        kept = self.repo / ".git/orca-dev/monthly/request.md"
+        self.assertIn(str(kept), self.loop("run", "--agreed", code=1))
+        self.answers(plan(task("하나", "grep -q one code.txt")))
+        self.loop("start", str(kept))
+        self.assertIn("빈 달? → 안 보인다", self.calls()[-1]["prompt"])
+
+    # ── 리뷰 ──
+
+    def test_review_fix_recheck_ends(self):
+        self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), reviewed("틀린 합계", "빈 파일"),
+                   fixed("echo two >> code.txt", "빈 파일"), reviewed("남은 문제"), fixed("echo three >> code.txt", message="fix: last"))
+        out = self.loop("run")
+        recheck = self.calls()[4]["prompt"]
+        for text in ("이번은 재확인이다", "틀린 합계", "재현되지 않음", "+two"):
+            self.assertIn(text, recheck)
+        self.assertNotIn("+one", recheck)  # 고친 부분만 본다
+        self.assertEqual(self.calls()[3]["argv"][1], "opus")
+        self.assertRegex(out, r"리뷰어가 보지 않은 커밋\n\n- \w+ fix: last")
+        self.assertIn("빈 파일: 재현되지 않음", out)
+        self.assertEqual(len(self.calls()), 6)
+
+    def test_all_declined_is_still_rechecked(self):
+        self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), reviewed("헛것"), fixed("", "헛것", message=""), reviewed())
+        self.assertNotIn("리뷰어가 보지 않은 커밋", self.loop("run"))
+        self.assertEqual(self.log(), ["feat: x"])
+
+    def test_review_that_touches_code_is_thrown_away(self):
+        self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), reviewed(do="echo x >> code.txt"))
+        self.assertIn("리뷰어가 작업 폴더를 바꿨다", self.loop("run", code=1))
+        self.assertIn("커밋하지 않은 변경", self.loop("run", code=1))
+        self.git("checkout", "-q", "code.txt")
+        self.answers(reviewed())
+        self.loop("run")
+
+    def test_review_of_existing_commits(self):
+        self.git("switch", "-qc", "work")
+        self.put("code.txt", "one\n")
+        self.git("commit", "-qam", "feat: mine")
+        self.answers(reviewed("버그"), fixed("echo two >> code.txt"), reviewed())
+        self.assertIn("버그", self.loop("review", str(self.request), "--check", "test -f code.txt"))
+        self.assertIn("+one", self.calls()[0]["prompt"])
+        self.assertEqual(self.log(), ["feat: mine", "fix: x"])
+
+    def test_failing_check_is_never_reported_as_passed(self):
+        self.git("switch", "-qc", "work")
+        self.put("code.txt", "one\n")
+        self.git("commit", "-qam", "feat: mine")
+        self.answers(reviewed(), reviewed())
+        for _ in range(2):  # 같은 요청으로 다시 리뷰하면 처음부터 새로 한다
+            self.assertIn("- 실패: false", self.loop("review", str(self.request), "--check", "false"))
+        self.assertIn("실패:\n```bash\nfalse", self.calls()[1]["prompt"])
+
+    # ── 이어하기 ──
+
+    def test_killed_run_takes_its_session_along_and_resumes(self):
+        self.start(plan(task("하나", "grep -q one code.txt"), task("둘", "grep -q two code.txt")),
+                   built("echo one >> code.txt"), built("echo half >> code.txt; sleep 30; echo late >> code.txt"))
+        loop = subprocess.Popen([LOOP, "run"], cwd=self.repo, env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        until = time.time() + 20
+        while "half" not in (self.repo / "code.txt").read_text() and time.time() < until:
+            time.sleep(0.05)
+        self.assertIn("돌고 있다", self.loop("status"))
+        self.assertIn("이미 돌고 있다", self.loop("run", code=1))
+        loop.send_signal(signal.SIGTERM)
+        loop.wait(10)
+        self.assertEqual(subprocess.run(["pgrep", "-f", f"{self.home}/bin/claude"], capture_output=True).returncode, 1)
+        self.assertRegex(self.loop("status"), r"멈춰 있다[\s\S]*✓ 1. 하나[\s\S]*· 2. 둘")
+        self.answers(built("echo two >> code.txt"), reviewed())
+        self.loop("run")
+        self.assertEqual((self.repo / "code.txt").read_text(), "base\none\nhalf\ntwo\n")
+        self.assertEqual(len(self.log()), 2)
+
+    def test_next_request_starts_from_here(self):
+        self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), reviewed())
+        self.loop("run")
+        self.request.write_text("이제 평균도\n")
+        self.start(plan(task("평균", "grep -q avg code.txt")), built("echo avg >> code.txt"), reviewed())
+        self.loop("run")
+        self.assertNotIn("+one", self.calls()[-1]["prompt"])
+        self.assertIn("+avg", self.calls()[-1]["prompt"])
+        self.assertEqual(self.git("branch", "--show-current"), "monthly")
+
+    def test_own_changes_and_nested_calls_are_refused(self):
+        self.put("code.txt", "사용자가 고치던 것")
+        self.assertIn("커밋하지 않은 변경", self.loop("start", str(self.request), code=1))
+        self.assertIn("맡은 단계만", self.loop("status", code=1, ORCA_DEV_LOOP="1"))
+        self.assertEqual(self.calls(), [])
+
+    def test_orca_card_shows_progress_but_keeps_user_memo(self):
+        self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), reviewed())
+        self.assertEqual((self.home / "memo").read_text(), "orca-dev: 계획 (claude opus)")
+        self.put("code.txt", "고치던 것")
+        self.loop("run", code=1)
+        self.assertEqual((self.home / "memo").read_text(), "orca-dev: 멈춤")
+        self.git("checkout", "-q", "code.txt")
+        (self.home / "memo").write_text("내 메모")
+        self.loop("run")
+        self.assertEqual((self.home / "memo").read_text(), "내 메모")
+
+
+if __name__ == "__main__":
+    tests = list(unittest.defaultTestLoader.loadTestsFromTestCase(Loop))
+    with ThreadPoolExecutor(8) as pool:
+        results = list(pool.map(lambda test: test.run(), tests))
+    for test, result in zip(tests, results):
+        print("건너뜀" if result.skipped else "ok  " if result.wasSuccessful() else "FAIL", test.id().split(".")[-1])
+        for _, trace in result.failures + result.errors:
+            print(trace)
+    sys.exit(not all(result.wasSuccessful() for result in results))
