@@ -15,6 +15,7 @@ import fcntl
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -231,7 +232,9 @@ def commit(message):
     if not git("diff", "--cached", "--name-only"):
         return None, ""
     done = subprocess.run(["git", "commit", "-q", "-F", "-"], cwd=ROOT, input=message, capture_output=True, text=True)
-    return (None, tail(done.stdout + done.stderr)) if done.returncode else (head(), "")
+    if done.returncode:  # 훅은 아무 말 없이 거절하기도 한다
+        return None, tail(done.stdout + done.stderr) or f"출력 없이 종료 코드 {done.returncode}"
+    return head(), ""
 
 
 class Run:
@@ -286,7 +289,7 @@ def show(text):
 def wall():
     """macOS에서 확인 명령을 가두는 벽: 외부 네트워크와, 작업 폴더·임시 폴더·캐시 밖의 쓰기를 막는다."""
     # shortcut: 다른 OS에서는 가두지 않는다. 리눅스에서 쓰게 되면 bwrap을 더한다.
-    if not shutil.which("sandbox-exec"):
+    if sys.platform != "darwin":
         return []
     may = [ROOT, "/private/tmp", "/private/var/folders", "/dev", *(HOME / d for d in (".cache", ".npm", "Library/Caches"))]
     profile = f"""(version 1)(allow default)
@@ -294,13 +297,16 @@ def wall():
 (deny network*)(allow network-bind (local ip "localhost:*"))(allow network-inbound (local ip "localhost:*"))
 (allow network-outbound (remote ip "localhost:*") (remote unix-socket))"""
     argv = ["sandbox-exec", "-p", profile]
-    # 이미 다른 샌드박스 안이면 겹쳐 만들 수 없다. 그때는 바깥의 것이 막는다.
-    return argv if subprocess.run([*argv, "/usr/bin/true"], capture_output=True).returncode == 0 else []
+    tried = subprocess.run([*argv, "/usr/bin/true"], capture_output=True, text=True) if shutil.which("sandbox-exec") else None
+    if not tried or tried.returncode:  # 바깥의 샌드박스가 같은 것을 막아 준다는 보장이 없다
+        stop("확인 명령을 가둘 샌드박스를 만들지 못해 돌리지 않았다. 이미 다른 샌드박스 안이면, 그 밖에서 실행하는 승인을 받아 같은 명령을 다시 부른다.\n"
+             + (tail(tried.stderr) if tried else "sandbox-exec이 없다."))
+    return argv
 
 
 def call(command):
     """부르는 법. 계획 세션이 쓴 확인 명령은 기록 폴더에 스크립트로 있다."""
-    return f"bash -e {command}" if command.startswith(f"{RUN.dir}/") else command
+    return f"bash -e {shlex.quote(command)}" if command.startswith(f"{RUN.dir}/") else command
 
 
 def keep(command, number):
@@ -320,10 +326,11 @@ def check(command):
     return code == 0, tail(out + "\n" + err)
 
 
-def checks():
-    """{명령: 사람이 알아볼 이름}"""
-    plan = RUN.plan
-    named = {t["check"]: t["title"] for t in plan["tasks"]}
+def checks(upto=None):
+    """{명령: 사람이 알아볼 이름}. 다시 계획하기 전에 끝낸 작업, 이 계획의 upto번째까지의 작업, 저장소의 검사."""
+    plan, now = RUN.plan, f"작업 {RUN.state['plans']}-"
+    named = {r["check"]: r["title"] for step, r in RUN.state["steps"].items() if r.get("check") and not step.startswith(now)}
+    named.update((t["check"], t["title"]) for t in plan["tasks"][:upto])
     named.setdefault(plan["suite"], f"저장소의 검사 `{plan['suite']}`")
     return {command: name for command, name in named.items() if command}
 
@@ -389,7 +396,7 @@ def build(number, task):
         plan["suite"] and f"저장소의 검사:\n{fence(plan['suite'])}")
     # 가벼운 모델이 통과하지 못하면 판단하는 모델이 넘겨받는다.
     work(step, ["light", "heavy"] if task["tier"] == "light" else ["heavy", "heavy"], text, BUILD,
-         [c for c in (task["check"], plan["suite"]) if c], title=task["title"])
+         checks(number), title=task["title"], check=task["check"])
 
 
 def judge(step, name, base, *sections):
@@ -478,7 +485,7 @@ def asked(plan):
 
 
 def wrong_check():
-    return f"확인 명령이 틀렸으면 {RUN.dir}의 check-*.sh나 plan.json에서 고치고 run을 다시 부른다."
+    return f"확인 명령이 틀렸으면 {RUN.dir}의 check-*.sh나 plan.json(다시 계획하기 전의 작업이면 state.json)에서 고치고 run을 다시 부른다."
 
 
 def again():

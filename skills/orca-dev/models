@@ -13,4 +13,10 @@ review    codex   -       -          # 구현과 다른 회사의 모델로 둔�
 plan      codex   -       -
 heavy     codex   -       -
 light     codex   -       low
-review    claude  opus    -
+
+plan      agy     -       -
+heavy     agy     -       -
+light     agy     -       -
+review    agy     -       -
+
+review    claude  opus    -          # heavy가 claude면 같은 회사라 마지막에 둔다

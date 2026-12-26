@@ -13,6 +13,9 @@ from pathlib import Path
 
 LOOP = Path(__file__).resolve().parent.parent / "skills/orca-dev/loop.py"
 
+# 이미 다른 샌드박스 안이면 loop.py는 확인 명령을 돌리지 않는다. 그때는 가두지 않는 가짜로 나머지 규칙을 확인한다.
+NESTED = sys.platform == "darwin" and subprocess.run(["sandbox-exec", "-p", "(version 1)(allow default)(deny network*)", "/usr/bin/true"], capture_output=True).returncode != 0
+
 # claude, codex, agy, orca를 흉내 낸다. 부를 때마다 받은 것을 calls에 적고, answers의 다음 답을 그 CLI의 형식으로 낸다.
 FAKE = f"""#!{sys.executable}
 import json, os, subprocess, sys
@@ -68,6 +71,8 @@ class Loop(unittest.TestCase):
         for cli in ("claude", "codex", "agy", "orca"):
             (self.home / "bin" / cli).write_text(FAKE)
             (self.home / "bin" / cli).chmod(0o755)
+        if NESTED:
+            self.script("bin/sandbox-exec", 'shift 2; exec "$@"')
         self.repo = self.home / "repo"
         self.env = {"PATH": f"{self.home}/bin:/usr/bin:/bin:/usr/sbin", "HOME": str(self.home), "FAKE": str(self.home),
                     "XDG_CONFIG_HOME": f"{self.home}/config", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
@@ -82,6 +87,11 @@ class Loop(unittest.TestCase):
 
     def put(self, name, text):
         (self.repo / name).write_text(text)
+
+    def script(self, name, text):
+        file = self.home / name
+        file.write_text(f"#!/bin/sh\n{text}\n")
+        file.chmod(0o755)
 
     def git(self, *args):
         return subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True, capture_output=True, text=True).stdout.strip()
@@ -216,7 +226,38 @@ class Loop(unittest.TestCase):
         self.assertIn("형식이 틀림", self.calls()[2]["prompt"])
         self.assertEqual(self.log(), ["feat: good"])
 
-    @unittest.skipIf(subprocess.run("sandbox-exec -p '(version 1)(allow default)' true", shell=True, capture_output=True).returncode, "macOS가 아니거나 이미 다른 샌드박스 안이다")
+    def test_silent_hook_refusal_is_a_failure(self):
+        self.script("repo/.git/hooks/pre-commit", "exit 1")
+        self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), built(""))
+        self.assertIn("종료 코드 1", self.loop("run", code=1))
+        self.assertIn("· 1. 하나", self.loop("status"))
+
+    def test_later_task_that_breaks_an_earlier_one_is_not_committed(self):
+        self.start(plan(task("하나", "grep -q one code.txt"), task("둘", "grep -q two code.txt")),
+                   built("echo one > code.txt", "feat: one"), built("echo two > code.txt"), built("echo one >> code.txt", "feat: two"), reviewed())
+        self.assertIn("- 통과: 하나\n- 통과: 둘", self.loop("run"))
+        self.assertIn("grep -q one code.txt", self.calls()[3]["prompt"])
+        self.assertEqual(self.log(), ["feat: one", "feat: two"])
+
+    def test_checks_of_finished_tasks_survive_replanning(self):
+        self.start(plan(task("하나", "grep -q one code.txt"), task("둘", "grep -q two code.txt", "heavy")), built("echo one >> code.txt"), built("", blocked="무엇?"))
+        self.loop("run", code=1)
+        self.start(plan(task("둘", "grep -q two code.txt")), built("echo two > code.txt"), built("echo one >> code.txt"), reviewed())
+        self.assertIn("- 통과: 하나\n- 통과: 둘", self.loop("run"))
+        self.assertIn("grep -q one code.txt", self.calls()[-1]["prompt"])
+
+    def test_repository_path_with_a_space(self):
+        self.repo = self.repo.rename(self.home / "my project")
+        self.start({**plan(task("하나", "DRAFTS/1.sh")), "do": "echo grep -q one code.txt > DRAFTS/1.sh"}, built("echo one >> code.txt"), reviewed())
+        self.assertIn("- 통과: 하나", self.loop("run"))
+
+    @unittest.skipIf(sys.platform != "darwin", "macOS가 아니다")
+    def test_check_does_not_run_without_a_wall(self):
+        self.script("bin/sandbox-exec", "echo 만들 수 없음 >&2; exit 71")
+        self.assertIn("만들 수 없음", self.loop("start", str(self.request), "--check", "touch probe; false", code=1))
+        self.assertFalse((self.repo / "probe").exists())
+
+    @unittest.skipIf(sys.platform != "darwin" or NESTED, "macOS가 아니거나 이미 다른 샌드박스 안이다")
     def test_checks_run_behind_a_wall(self):
         outside = Path.home() / ".orca-dev-wall-test"  # 임시 폴더 안의 가짜 홈은 원래 쓸 수 있다
         self.addCleanup(outside.unlink, missing_ok=True)
@@ -254,6 +295,14 @@ class Loop(unittest.TestCase):
     def test_unknown_model_line_is_refused(self):
         (self.home / "config/orca-dev/models").write_text("planner claude\n")
         self.assertIn("모르는 줄", self.loop("models", code=1))
+
+    def test_default_models_work_with_any_single_cli(self):
+        for cli in ("claude", "codex", "agy"):
+            (self.home / "bin" / cli).rename(self.home / cli)
+        for cli in ("claude", "codex", "agy"):
+            (self.home / cli).rename(self.home / "bin" / cli)
+            self.assertEqual(self.loop("models").count(f" {cli} "), 4)
+            (self.home / "bin" / cli).rename(self.home / cli)
 
     # ── 사용자에게 묻기 ──
 

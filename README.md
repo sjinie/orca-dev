@@ -62,14 +62,14 @@ ln -s ~/orca-dev/skills/orca-dev ~/.agents/skills/orca-dev
 ln -s ../../.agents/skills/orca-dev ~/.claude/skills/orca-dev
 ```
 
-- Python 3.9 이상과, 로그인한 `claude`, `codex`, `agy` 가운데 하나 이상이 필요합니다. 둘 이상이면 검증을 다른 회사의 모델이 합니다.
+- Python 3.9 이상과, 로그인한 `claude`, `codex`, `agy` 가운데 하나 이상이 필요합니다. `claude`와 다른 하나가 있으면 검증을 다른 회사의 모델이 합니다. `codex`와 `agy`만 있으면 `review`를 `agy`로 바꿔야 그렇게 됩니다.
 - [Orca](https://github.com/stablyai/orca) 밖에서도 됩니다. Orca 안에서는 워크스페이스 카드에 지금 단계가 보입니다.
 - 이전 버전의 `independent-review`와 `next-run`은 이 스킬에 합쳤습니다. 설치돼 있으면 지웁니다.
 
 ## 알아 둘 것
 
 - **세션은 화면 없이 돕니다.** `claude -p`, `codex exec`, `agy -p`로 띄우고, 로그인한 계정의 사용량을 씁니다. Orca의 채팅 목록에는 나오지 않습니다. 받은 글과 답은 기록 폴더의 `log/`에 있습니다.
-- **확인 스크립트는 macOS에서만 가둡니다.** 저장소와 임시 폴더 밖의 쓰기, `.git` 쓰기, 외부 네트워크를 막습니다. 다른 OS에서는 막지 않습니다.
+- **확인 스크립트는 macOS에서만 가둡니다.** 저장소와 임시 폴더 밖의 쓰기, `.git` 쓰기, 외부 네트워크를 막습니다. 가둘 수 없으면 돌리지 않고 멈춥니다. 다른 OS에서는 막지 않습니다.
 - **세션의 권한은 CLI마다 다릅니다.** Codex와 Antigravity는 각자의 샌드박스 안에서, Claude는 자동 승인 모드로 돕니다. Claude의 구현 세션은 네트워크를 쓰거나 저장소 밖에 쓸 수 있습니다.
 - **마지막 수정은 리뷰어가 보지 않습니다.** 확인 명령만 통과한 것입니다. 어느 커밋이 그런지 보고에 나옵니다.
 - **Codex 대화에서는 `$orca-dev`로 부르고, 실행 승인을 요청받습니다.** Codex의 샌드박스가 `.git`에 쓰는 것을 막기 때문입니다.
