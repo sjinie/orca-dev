@@ -26,8 +26,8 @@ cat > /dev/null
 [ -f "$tmp/result" ] && cp "$tmp/result" "\$out" || { echo "usage limit reached"; exit 1; }
 STUB
 chmod +x "$tmp/bin/codex"; export PATH="$tmp/bin:$PATH"
-clean='{"must_fix":[],"rare":["드문 것"],"checked":["테스트 통과"],"not_checked":[]}'
-dirty='{"must_fix":[{"title":"합계가 틀림","where":"code.txt:1","repro":"cat code.txt","output":"1","smallest_fix":"고친다"}],"rare":[],"checked":[],"not_checked":[]}'
+clean='{"must_fix":[],"tell_user":["드문 것"],"checked":["테스트 통과"],"not_checked":[]}'
+dirty='{"must_fix":[{"title":"합계가 틀림","where":"code.txt:1","why":"요청","repro":"cat code.txt","output":"1","smallest_fix":"고친다"}],"tell_user":[],"checked":[],"not_checked":[]}'
 
 git init -q -b main "$tmp/repo" && cd "$tmp/repo" || exit 1
 git config user.name t; git config user.email t@example.invalid

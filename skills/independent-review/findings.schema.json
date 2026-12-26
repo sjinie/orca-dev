@@ -1,24 +1,25 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["must_fix", "rare", "checked", "not_checked"],
+  "required": ["must_fix", "tell_user", "checked", "not_checked"],
   "properties": {
     "must_fix": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["title", "where", "repro", "output", "smallest_fix"],
+        "required": ["title", "where", "why", "repro", "output", "smallest_fix"],
         "properties": {
           "title": { "type": "string" },
           "where": { "type": "string", "description": "파일:줄" },
+          "why": { "type": "string", "description": "어긴 요청 문장, 또는 누가 평소 무엇을 하다가 겪는지" },
           "repro": { "type": "string", "description": "그대로 붙여 넣어 돌릴 수 있는 명령" },
           "output": { "type": "string", "description": "실제 출력과 기대한 출력" },
           "smallest_fix": { "type": "string" }
         }
       }
     },
-    "rare": { "type": "array", "items": { "type": "string" } },
+    "tell_user": { "type": "array", "items": { "type": "string" } },
     "checked": { "type": "array", "items": { "type": "string" } },
     "not_checked": { "type": "array", "items": { "type": "string" } }
   }

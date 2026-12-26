@@ -46,7 +46,7 @@ ask() {
     *) fail "REVIEWER는 codex나 claude다: $reviewer" ;;
   esac
 
-  jq -e '.must_fix and .rare and .checked and .not_checked' "$raw" > /dev/null 2>&1 ||
+  jq -e '.must_fix and .tell_user and .checked and .not_checked' "$raw" > /dev/null 2>&1 ||
     fail "$reviewer 리뷰가 끝나지 못했다. 리뷰를 받은 것이 아니다.
 $(tail -n 15 "$log")"
   [ "$(git rev-parse HEAD)" = "$head" ] && [ -z "$(uncommitted)" ] ||
