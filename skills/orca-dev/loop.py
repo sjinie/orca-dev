@@ -440,9 +440,15 @@ def judge(step, name, base, *sections):
     RUN.finish(step, by=who, saw=at, **answer)
 
 
+def settled():
+    """요청에 답이 없어 계획과 구현이 정한 것."""
+    return RUN.plan["decisions"] + [d for r in RUN.state["steps"].values() for d in r.get("decisions", [])]
+
+
 def repair(step, findings):
     if findings and step not in RUN.state["steps"]:
-        text = prompt("fix", f"## 사용자의 요청\n\n{RUN.request}", f"## 지적\n\n{json.dumps(findings, ensure_ascii=False, indent=1)}",
+        text = prompt("fix", f"## 사용자의 요청\n\n{RUN.request}", settled() and f"## 요청에 없어 이미 정한 것\n\n{bullets(settled())}",
+                      f"## 지적\n\n{json.dumps(findings, ensure_ascii=False, indent=1)}",
                       checks() and "## 확인 명령\n\n" + fence("\n".join(map(call, checks()))))
         work(step, ["heavy", "heavy"], text, FIX, checks())
 
@@ -543,7 +549,7 @@ def report():
         "고친 것": [f for r in repairs for f in r["fixed"]],
         "고치지 않은 지적과 이유": [f"{d['title']}: {d['reason']}" for r in repairs for d in r["declined"]],
         "리뷰어가 보지 않은 커밋": unseen,
-        "요청에 없어 정한 것": plan["decisions"] + [d for r in built for d in r["decisions"]],
+        "요청에 없어 정한 것": settled(),
         "리뷰어가 사용자에게 알리는 것": [t for r in reviews for t in r["tell_user"]],
         "확인하지 못한 것": [t for r in reviews for t in r["not_checked"]],
         "이번에 하지 않은 것": plan["later"],

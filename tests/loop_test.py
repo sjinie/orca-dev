@@ -376,6 +376,8 @@ class Loop(unittest.TestCase):
             self.assertIn(text, recheck)
         self.assertNotIn("+one", recheck)  # 고친 부분만 본다
         self.assertEqual(self.calls()[3]["argv"][1], "opus")
+        for text in ("계획이 정한 것", "구현이 정한 것"):  # 고치는 쪽은 사용자가 본 결정을 모르고 뒤집지 않는다. 리뷰어는 모른 채 본다
+            self.assertEqual([text in self.calls()[n]["prompt"] for n in (2, 3, 4)], [False, True, False])
         self.assertRegex(out, r"리뷰어가 보지 않은 커밋\n\n- \w+ fix: last")
         self.assertIn("빈 파일: 재현되지 않음", out)
         self.assertEqual(len(self.calls()), 6)
