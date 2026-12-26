@@ -329,16 +329,17 @@ def wall():
 
 
 def call(command):
-    """부르는 법. 계획 세션이 쓴 확인 명령은 기록 폴더에 스크립트로 있다."""
-    return f"bash -e {shlex.quote(command)}" if command.startswith(f"{RUN.dir}/") else command
+    """부르는 법. 계획 세션이나 대화가 쓴 확인 스크립트는 기록 폴더에 있다."""
+    runner = "python3" if command.endswith(".py") else "bash -e"
+    return f"{runner} {shlex.quote(command)}" if command.startswith(f"{RUN.dir}/") else command
 
 
 def keep(command, number):
     """임시 폴더의 스크립트로 준 확인 명령은 돌려 본 그대로 기록 폴더에 옮겨 둔다."""
-    file = re.fullmatch(r"(?:bash (?:-\w+ )*)?(/\S+)", command.strip())
+    file = re.fullmatch(r"(?:(?:bash|python3) (?:-\w+ )*)?(/\S+)", command.strip())
     if not file or not os.path.isfile(file[1]) or file[1].startswith(f"{ROOT}/"):
         return command
-    kept = RUN.dir / f"check-{RUN.state['plans']}-{number}.sh"
+    kept = RUN.dir / f"check-{RUN.state['plans']}-{number}{'.py' if file[1].endswith('.py') else '.sh'}"
     shutil.copyfile(file[1], kept)
     return str(kept)
 
@@ -516,7 +517,7 @@ def asked(plan):
 
 
 def wrong_check():
-    return f"확인 명령이 틀렸으면 {RUN.dir}의 check-*.sh나 plan.json(다시 계획하기 전의 작업이면 state.json)에서 고치고 run을 다시 부른다."
+    return f"확인 명령이 틀렸으면 {RUN.dir}의 check-* 파일이나 plan.json(다시 계획하기 전의 작업이면 state.json)에서 고치고 run을 다시 부른다."
 
 
 def again():

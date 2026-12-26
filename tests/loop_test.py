@@ -168,6 +168,17 @@ class Loop(unittest.TestCase):
         self.loop("run")
         self.assertIn("```bash\ngrep -q one code.txt", self.calls()[1]["prompt"])
 
+    def test_small_job_can_be_judged_by_a_python_script(self):
+        file = self.home / "check.py"
+        for form in ("{}", "python3 {}"):
+            with self.subTest(form):
+                word = f"w{len(self.calls())}"
+                file.write_text(f'"""{word}이 있는지 본다"""\nimport sys\nsys.exit("{word}" not in open("code.txt").read())\n')
+                self.answers(built(f"echo {word} >> code.txt"), reviewed())
+                self.assertNotIn("command not found", self.loop("start", "monthly", "--check", form.format(file)))
+                file.unlink()  # 대화가 임시 파일을 지워도 판정은 그대로다
+                self.assertIn("- 통과: monthly", self.loop("run"))
+
     def test_wrong_check_can_be_replaced_after_the_work_is_done(self):
         self.answers(built("echo one >> code.txt", blocked="그런 명령이 없다"), built("", blocked="그런 명령이 없다"))
         self.loop("start", "monthly", "--check", "no-such-command")
