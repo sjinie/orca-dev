@@ -587,8 +587,9 @@ def open_run(name, fresh=False):
         folder.mkdir()
         RUN = Run(folder)
         held = lock()
-        request = "" if said else request
-    RUN.write("request.md", said if request in said else f"{request}\n\n{said}".strip())
+        said, request = said or request, ""
+    if said:
+        RUN.write("request.md", said if request in said else f"{request}\n\n## 사용자가 뒤에 한 말 (앞과 다르면 이것을 따른다)\n\n{said}")
     (RECORDS / ".current").write_text(name)
     return held
 
@@ -613,28 +614,29 @@ def start(command):
         with tempfile.TemporaryDirectory(prefix="orca-dev-") as drafts:  # 기록 폴더는 .git 안이라 샌드박스가 있는 CLI는 쓰지 못한다
             plan, _ = ask("plan", "계획", prompt(
                 "plan", f"## 사용자의 요청\n\n{RUN.request}", done and f"이미 커밋된 작업. 남은 것만 계획한다:\n{bullets(done)}",
+                (RUN.dir / "plan.json").exists() and f"사용자가 이미 본 계획: {RUN.dir}/plan.json. 확인 스크립트의 경로도 그 안에 있다. 뒤에 한 말 때문에 달라지는 것만 고치고 나머지는 그대로 둔다.",
                 f"확인 스크립트를 쓸 폴더: {os.path.realpath(drafts)}"), PLAN)
             for number, task in enumerate(plan["tasks"], 1):
                 task["check"] = keep(task["check"], number)
         if (head(), dirty()) != (at, before):
             stop(f"계획하는 세션이 작업 폴더를 바꿨다. 이 계획은 쓰지 않는다.\n{dirty()}")
     RUN.write("plan.json", plan)
-    print(f"요청과 계획: {RUN.dir}\n\n{table(plan)}")
-    for title, items in (("요청에 없어 정한 것", plan["decisions"]), ("이번에 하지 않는 것", plan["later"])):
-        if items:
-            print(f"\n{title}\n{bullets(items)}")
-    if plan["questions"]:
-        print(f"\n사용자가 정할 것\n{asked(plan)}")
+    print(f"{outline(plan)}\n\n요청과 기록: {RUN.dir}")
+
+
+def outline(plan):
+    parts = {"작업": table(plan), "요청에 없어 정한 것": bullets(plan["decisions"]), "이번에 하지 않는 것": bullets(plan["later"]),
+             "사용자가 정할 것": plan["questions"] and asked(plan)}
+    return "\n\n".join(f"{title}\n{text}" for title, text in parts.items() if text)
 
 
 def status():
-    state = RUN.state
-    print(f"{RUN.dir.name}: {'돌고 있다' if not lock() else '끝났다' if state.get('finished') else '멈춰 있다. run으로 이어진다'}")
-    if (RUN.dir / "plan.json").exists():
-        print(table(RUN.plan))
+    state, planned = RUN.state, (RUN.dir / "plan.json").exists()
+    left = "run으로 이어진다" if planned else f"계획이 없으니 `start {RUN.dir.name}`부터 다시 부른다"
+    print(f"{RUN.dir.name}: {'돌고 있다' if not lock() else '끝났다' if state.get('finished') else f'멈춰 있다. {left}'}\n")
     for s in state["spent"]:
         print(f"  {s['step']} ({s['by']}) {s['tokens'] / 1000:.0f}K 토큰, {s['seconds']}초{'' if s['done'] else ', 끝내지 못함'}")
-    print(f"요청과 기록: {RUN.dir}")
+    print(f"\n{outline(RUN.plan) if planned else ''}\n\n요청과 기록: {RUN.dir}")
 
 
 def main():

@@ -110,9 +110,9 @@ class Loop(unittest.TestCase):
         self.assertEqual(done.returncode, code, done.stdout + done.stderr)
         return done.stdout + done.stderr
 
-    def start(self, *turns):
+    def start(self, *turns, code=0):
         self.answers(*turns)
-        return self.loop("start", "monthly")
+        return self.loop("start", "monthly", code=code)
 
     def log(self):
         return self.git("log", "--reverse", "--format=%s", "main..HEAD").splitlines()
@@ -337,7 +337,10 @@ class Loop(unittest.TestCase):
 
     def test_question_waits_for_the_user(self):
         ask = {"question": "빈 달도 보일까?", "recommended": "안 보인다"}
-        self.assertIn("추천: 안 보인다", self.start(plan(task("하나", "grep -q one code.txt"), questions=[ask])))
+        out = self.start(plan(task("하나", "grep -q one code.txt"), questions=[ask]))
+        for shown in (out, self.loop("status")):  # 새 대화에서 이어도 계획과 물을 것을 다 본다
+            for text in ("하나 [light]", "계획이 정한 것", "추천: 안 보인다"):
+                self.assertIn(text, shown)
         self.assertIn("빈 달도 보일까?", self.loop("run", code=1))
         self.answers(built("echo one >> code.txt"), reviewed())
         self.loop("run", "--agreed")  # 추천대로면 다시 계획하지 않는다
@@ -349,7 +352,9 @@ class Loop(unittest.TestCase):
         self.assertIn("둘 중 무엇?", self.calls()[2]["prompt"])
         self.said = "왼쪽 것으로 해"
         self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), reviewed())
-        self.assertIn("합계를 보여 줘\n\n왼쪽 것으로 해", self.calls()[-1]["prompt"])  # 답만 넘기면 요청에 이어 적는다
+        first, again = self.calls()[0]["prompt"], self.calls()[-1]["prompt"]
+        self.assertRegex(again, "합계를 보여 줘\n\n## 사용자가 뒤에 한 말.*\n\n왼쪽 것으로 해")  # 답만 넘기면 요청에 이어 적는다
+        self.assertEqual(["plan.json" in p for p in (first, again)], [False, True])  # 이미 본 계획에서 달라질 것만 고친다
         self.loop("run")
         self.assertIn("왼쪽 것으로 해", self.calls()[-1]["prompt"])  # 리뷰어도 나중에 정한 것을 안다
 
@@ -444,6 +449,13 @@ class Loop(unittest.TestCase):
         self.assertIn("시작한 일이 없다", self.loop("status", code=1))
         self.start(plan(task("다른 일", "grep -q two code.txt")), built("echo two >> code.txt"), reviewed())
         self.assertIn("다른 일", self.loop("run"))
+
+    def test_repeated_request_is_not_written_twice(self):
+        self.start({"why": "한도", "exit": 1}, {"why": "한도", "exit": 1}, {"why": "한도", "exit": 1}, code=1)
+        self.assertIn("`start monthly`부터 다시", self.loop("status"))
+        self.said += "\n표로"
+        self.start(plan(task("하나", "grep -q one code.txt")))
+        self.assertEqual(self.calls()[-1]["prompt"].count("합계를 보여 줘"), 1)
 
     def test_start_without_a_request_does_not_wait_forever(self):
         quiet, _ = os.pipe()
