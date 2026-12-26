@@ -281,6 +281,39 @@ class Loop(unittest.TestCase):
         self.assertIn("'CSV'의 확인은 요청이 바뀌어", out)
         self.assertNotIn("grep -q CSV", self.calls()[-1]["prompt"])
 
+    def retired(self, *more):
+        """CSV를 만든 뒤, 그 확인을 빼고 JSON으로 바꾸는 계획까지 세운 일."""
+        self.start(plan(task("CSV", "grep -q CSV code.txt"), task("메뉴", "false", "heavy")), built("echo CSV > code.txt"), built("", blocked="무엇?"))
+        self.loop("run", code=1)
+        self.said = "CSV 대신 JSON으로, 메뉴는 빼"
+        self.start(plan(task("JSON", "grep -q JSON code.txt"), *more, outdated=["작업 1-1"]))
+
+    def test_retired_check_returns_when_the_user_changes_back(self):
+        for by_check in (False, True):
+            with self.subTest(by_check=by_check):
+                self.setUp()
+                self.retired()
+                self.said = "CSV 그대로 유지하고 메뉴만 추가"
+                work = [built("echo menu > menu; echo other > code.txt"), built("echo CSV > code.txt"), reviewed()]
+                if by_check:
+                    self.answers(*work)
+                    out = self.loop("start", "monthly", "--check", "test -f menu")
+                else:
+                    out = self.start(plan(task("메뉴", "test -f menu")), *work)
+                    self.assertIn("확인 (앞 계획의 outdated): `grep -q CSV code.txt`", self.calls()[4]["prompt"])
+                self.assertNotIn("더는 돌리지 않는다", out)
+                self.assertIn("- 통과: CSV\n- 통과: ", self.loop("run"))
+                self.assertEqual(self.git("show", "HEAD:code.txt"), "CSV")
+
+    def test_small_job_keeps_a_check_retired_that_no_longer_holds(self):
+        self.retired(task("색", "false", "heavy"))
+        self.answers(built("echo JSON > code.txt"), built("", blocked="무엇?"))
+        self.loop("run", code=1)
+        self.answers(built("echo menu > menu"), reviewed())
+        self.said = "메뉴도 추가"
+        self.loop("start", "monthly", "--check", "test -f menu")
+        self.assertIn("- 통과: JSON\n- 통과: monthly", self.loop("run"))
+
     def test_repository_path_with_a_space(self):
         self.repo = self.repo.rename(self.home / "my project")
         self.start({**plan(task("하나", "DRAFTS/1.sh")), "do": "echo grep -q one code.txt > DRAFTS/1.sh"}, built("echo one >> code.txt"), reviewed())
