@@ -336,11 +336,16 @@ def call(command):
 
 def keep(command, number):
     """임시 폴더의 스크립트로 준 확인 명령은 돌려 본 그대로 기록 폴더에 옮겨 둔다."""
-    file = re.fullmatch(r"(?:(?:bash|python3) (?:-\w+ )*)?(/\S+)", command.strip())
-    if not file or not os.path.isfile(file[1]) or file[1].startswith(f"{ROOT}/"):
+    try:
+        *runner, file = shlex.split(command)
+    except ValueError:  # 빈 명령이거나, 셸만 읽을 수 있는 명령이다
         return command
-    kept = RUN.dir / f"check-{RUN.state['plans']}-{number}{'.py' if file[1].endswith('.py') else '.sh'}"
-    shutil.copyfile(file[1], kept)
+    if (runner and (runner[0] not in ("bash", "python3") or not all(word.startswith("-") for word in runner[1:]))
+            or not file.startswith("/") or not os.path.isfile(file) or file.startswith(f"{ROOT}/")):
+        return command
+    python = runner[0] == "python3" if runner else file.endswith(".py")
+    kept = RUN.dir / f"check-{RUN.state['plans']}-{number}{'.py' if python else '.sh'}"
+    shutil.copyfile(file, kept)
     return str(kept)
 
 
@@ -457,6 +462,17 @@ def repair(step, findings):
         work(step, ["heavy", "heavy"], text, FIX, checks())
 
 
+def review():
+    steps = RUN.state["steps"]
+    judge("리뷰", None, RUN.state["base"])
+    repair("수정", steps["리뷰"]["must_fix"])
+    if "수정" in steps:
+        # 리뷰는 한 번, 재확인도 한 번이다. 지적이 없을 때까지 되풀이하면 끝나지 않는다.
+        judge("재확인", "recheck", steps["리뷰"]["saw"], f"## 이전 must_fix\n\n{json.dumps(steps['리뷰']['must_fix'], ensure_ascii=False, indent=1)}",
+              steps["수정"]["declined"] and f"## 고치지 않았다고 한 것과 그 이유\n\n{json.dumps(steps['수정']['declined'], ensure_ascii=False, indent=1)}")
+        repair("마지막 수정", steps["재확인"]["must_fix"])
+
+
 def run(agreed=False):
     state, plan = RUN.state, RUN.plan
     if state.get("finished"):
@@ -491,16 +507,13 @@ def run(agreed=False):
     if state.get("doing") and "리뷰" not in state["steps"] and unfinished():  # 하다 만 작업을 새 계획이 없앴다. 리뷰어는 커밋만 본다
         stop(f"끝내지 못한 변경이 남았는데 이어받을 작업이 계획에 없다. 버리지 않고 두었다. 되돌릴지 살릴지 사용자에게 묻고, {again()}\n"
              + git("status", "--short"))
-    if head() == state["base"]:
+    if head() != state["base"]:
+        review()
+    elif state.get("replanned_over") or state.get("doing"):  # 하다 만 작업을 사용자가 빼서 처음으로 돌아왔다
+        for command in checks():
+            check(command)
+    else:
         stop("바뀐 것이 없다. 리뷰할 커밋이 없다.")
-    steps = state["steps"]
-    judge("리뷰", None, state["base"])
-    repair("수정", steps["리뷰"]["must_fix"])
-    if "수정" in steps:
-        # 리뷰는 한 번, 재확인도 한 번이다. 지적이 없을 때까지 되풀이하면 끝나지 않는다.
-        judge("재확인", "recheck", steps["리뷰"]["saw"], f"## 이전 must_fix\n\n{json.dumps(steps['리뷰']['must_fix'], ensure_ascii=False, indent=1)}",
-              steps["수정"]["declined"] and f"## 고치지 않았다고 한 것과 그 이유\n\n{json.dumps(steps['수정']['declined'], ensure_ascii=False, indent=1)}")
-        repair("마지막 수정", steps["재확인"]["must_fix"])
     show("끝남")
     state["finished"] = True
     RUN.write("report.md", report())
@@ -544,7 +557,7 @@ def report():
     built = [r for name, r in steps.items() if name.startswith("작업")]
     reviews = [steps[n] for n in ("리뷰", "재확인") if n in steps]
     repairs = [steps[n] for n in ("수정", "마지막 수정") if n in steps]
-    unseen = git("log", "--reverse", "--format=%h %s", f"{reviews[-1]['saw']}..HEAD").splitlines()
+    unseen = git("log", "--reverse", "--format=%h %s", f"{reviews[-1]['saw']}..HEAD").splitlines() if reviews else []
     tokens = {}
     for s in state["spent"]:
         kind = s["step"].split()[0]
@@ -552,7 +565,8 @@ def report():
     sections = {
         "한 일": [f"{r['title']} [{r['by']}]: {r['summary']}" for r in built],
         "스크립트가 마지막 코드에 돌린 확인": [proof(*named) for named in checks().items()],
-        "리뷰": [f"{r['by']}: 고칠 것 {len(r['must_fix'])}개" + "".join(f"\n  - {f['title']}" for f in r["must_fix"]) for r in reviews],
+        "리뷰": [f"{r['by']}: 고칠 것 {len(r['must_fix'])}개" + "".join(f"\n  - {f['title']}" for f in r["must_fix"]) for r in reviews]
+            or ["시작할 때와 바뀐 것이 없어 하지 않았다"],
         "고친 것": [f for r in repairs for f in r["fixed"]],
         "고치지 않은 지적과 이유": [f"{d['title']}: {d['reason']}" for r in repairs for d in r["declined"]],
         "리뷰어가 보지 않은 커밋": unseen,
@@ -611,6 +625,8 @@ def start(command):
         plan_file.replace(seen)  # 새 계획이 설 때까지 run이 옛 계획으로 만들지 못한다
     if dirty() and not state.get("doing"):
         stop(f"커밋하지 않은 변경이 있다. 이 일의 것이 아니면 사용자에게 알린다.\n{dirty()}")
+    if state.get("doing") and unfinished():
+        state["replanned_over"] = True  # 되돌리는 작업은 커밋을 남기지 않아서, 끝난 뒤에는 알 수 없다
     state["plans"] += 1
     state["steps"] = {step: r for step, r in state["steps"].items() if step.startswith("작업")}  # 달라진 코드는 리뷰도 처음부터 받는다
     RUN.save()

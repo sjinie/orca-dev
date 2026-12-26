@@ -179,6 +179,22 @@ class Loop(unittest.TestCase):
                 file.unlink()  # 대화가 임시 파일을 지워도 판정은 그대로다
                 self.assertIn("- 통과: monthly", self.loop("run"))
 
+    def test_check_script_runs_with_the_given_runner_and_is_kept_when_quoted(self):
+        python, shell = 'assert "{0}" in open("code.txt").read()\n', "[[ $(cat code.txt) == *{0}* ]]\n"
+        for number, (name, form, text) in enumerate((("tmp.abc", "python3 {}", python), ("odd.py", "bash {}", shell),
+                                                     ("my check.py", 'python3 "{}"', python), ("my check.sh", "'{}'", shell))):
+            with self.subTest(form.format(name)):
+                file = self.home / name
+                file.write_text(text.format(f"w{number}"))
+                self.answers(built(f"echo w{number} >> code.txt"), reviewed())
+                self.loop("start", "monthly", "--check", form.format(file))
+                file.unlink()
+                self.assertIn("- 통과: monthly", self.loop("run"))
+                self.assertIn(f"w{number}", self.calls()[-2]["prompt"])
+
+    def test_shell_command_with_an_open_quote_is_left_as_it_is(self):
+        self.assertIn("이렇게 실패한다", self.loop("start", "monthly", "--check", "cat <<E; false\ndon't\nE"))
+
     def test_wrong_check_can_be_replaced_after_the_work_is_done(self):
         self.answers(built("echo one >> code.txt", blocked="그런 명령이 없다"), built("", blocked="그런 명령이 없다"))
         self.loop("start", "monthly", "--check", "no-such-command")
@@ -472,6 +488,28 @@ class Loop(unittest.TestCase):
                 self.assertEqual(self.git("status", "--porcelain"), "")
                 self.git("switch", "-q", "main")
                 self.git("branch", "-qD", "monthly")
+
+    def test_calling_off_the_only_work_finishes_without_a_review(self):
+        undo = plan(task("취소", "! grep -q partial code.txt && test ! -e part.txt"), suite="grep -q base code.txt")
+        turns = {"echo partial >> code.txt": (undo, built("git checkout -q code.txt")), "touch part.txt": (undo, built("rm part.txt")),
+                 "": (plan(suite="grep -q base code.txt"),)}  # 만든 것 없이 멈췄으면 되돌릴 것도 없다
+        for made, after in turns.items():
+            with self.subTest(made):
+                self.said = f"하나를 만들어 {made}"
+                self.start(plan(task("하나", "grep -q one code.txt", "heavy")), built(made, blocked="무엇?"))
+                self.loop("run", code=1)
+                self.said = "하나는 빼 줘"
+                self.start(*after)
+                out = self.loop("run")
+                for text in ("커밋 0개", "바뀐 것이 없어", "- 통과: 저장소의 검사"):
+                    self.assertIn(text, out)
+                self.assertIn("끝났다", self.loop("status"))
+                self.assertIn("# monthly: 끝남", self.loop("run"))
+                self.assertEqual((self.log(), self.git("status", "--porcelain")), ([], ""))
+
+    def test_work_that_changes_nothing_stops(self):
+        self.start(plan(task("하나", "true")), built(""))
+        self.assertIn("바뀐 것이 없다", self.loop("run", code=1))
 
     def test_review_that_touches_code_is_thrown_away(self):
         self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), reviewed(do="echo x >> code.txt"))
