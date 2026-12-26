@@ -511,7 +511,9 @@ def run(agreed=False):
         review()
     elif state.get("replanned_over") or state.get("doing"):  # 하다 만 작업을 사용자가 빼서 처음으로 돌아왔다
         for command in checks():
-            check(command)
+            ok, out = check(command)
+            if not ok:
+                stop(f"뺀 작업을 되돌린 코드가 확인을 통과하지 못한다. 환경 탓이면 고치고 run을 다시 부른다. {wrong_check()}\n{full(command)}\n{out}")
     else:
         stop("바뀐 것이 없다. 리뷰할 커밋이 없다.")
     show("끝남")

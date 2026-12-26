@@ -507,6 +507,19 @@ class Loop(unittest.TestCase):
                 self.assertIn("# monthly: 끝남", self.loop("run"))
                 self.assertEqual((self.log(), self.git("status", "--porcelain")), ([], ""))
 
+    def test_calling_off_the_only_work_does_not_finish_while_a_check_fails(self):
+        self.start(plan(task("하나", "grep -q one code.txt", "heavy")), built("", blocked="무엇?"))
+        self.loop("run", code=1)
+        self.said = "하나는 빼 줘"
+        self.start(plan(suite="cat code.txt; test -f ../ready"))
+        for _ in range(2):
+            out = self.loop("run", code=1)
+            for text in ("test -f ../ready", "base", "plan.json"):
+                self.assertIn(text, out)
+            self.assertIn("멈춰 있다", self.loop("status"))
+        (self.home / "ready").touch()
+        self.assertIn("- 통과: 저장소의 검사", self.loop("run"))
+
     def test_work_that_changes_nothing_stops(self):
         self.start(plan(task("하나", "true")), built(""))
         self.assertIn("바뀐 것이 없다", self.loop("run", code=1))
