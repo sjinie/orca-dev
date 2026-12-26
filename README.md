@@ -50,7 +50,8 @@ done
 
 - 리뷰에는 `jq`와 로그인된 `codex` CLI가 필요합니다. `claude` CLI만 있어도 됩니다.
 - `/next-run`은 [Orca](https://github.com/stablyai/orca) 안에서만 됩니다. 나머지 둘은 어디서나 됩니다.
-- Codex에서는 `/orca-dev` 대신 `$orca-dev`로 부릅니다. 기본 샌드박스가 `.git` 쓰기를 막으므로 커밋과 리뷰 실행을 승인해야 합니다.
+- 요청 파일과 리뷰 기록은 `.git` 안에 둡니다. Claude Code의 `acceptEdits` 모드와 Codex의 기본 샌드박스는 이곳에 쓰는 것을 막으므로, 그때는 쓰기를 승인해야 합니다.
+- Codex에서는 `/orca-dev` 대신 `$orca-dev`로 부릅니다. Codex가 구현을 맡아 끝까지 도는 것은 아직 확인하지 않았습니다. Codex를 리뷰어로 쓰는 것은 확인했습니다.
 
 ## 알아 둘 것
 
