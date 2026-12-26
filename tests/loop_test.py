@@ -25,7 +25,8 @@ if name == "orca":
 prompt = sys.argv[-1] if name == "agy" else sys.stdin.read()
 number = len(os.listdir(os.path.join(home, "calls")))
 json.dump({{"cli": name, "argv": sys.argv[1:], "prompt": prompt}}, open(os.path.join(home, "calls", f"{{number:02d}}"), "w"))
-turn = json.load(open(os.path.join(home, "answers")))[number]
+drafts = prompt.split("확인 스크립트를 쓸 폴더: ")[-1].split("\\n")[0]
+turn = json.loads(json.dumps(json.load(open(os.path.join(home, "answers")))[number]).replace("DRAFTS", drafts))
 subprocess.run(turn.get("do", ""), shell=True, check=True)
 answer, use = turn.get("answer"), {{"input_tokens": 1000, "output_tokens": 500}}
 if name == "claude": print(json.dumps({{"structured_output": answer, "result": turn.get("why"), "usage": use}}))
@@ -140,9 +141,16 @@ class Loop(unittest.TestCase):
 
     def test_small_job_skips_planner(self):
         self.answers(built("echo one >> code.txt"), reviewed())
-        self.loop("start", str(self.request), "--as", "light", "--check", "grep -q one code.txt")
+        out = self.loop("start", str(self.request), "--check", "echo 아직 없음; grep -q one code.txt")
+        self.assertIn("지금 실패한다", out)
+        self.assertIn("아직 없음", out)  # 명령이 틀려서 실패한 것인지 세션을 띄우기 전에 안다
         self.loop("run")
         self.assertEqual([c["cli"] for c in self.calls()], ["claude", "codex"])
+
+    def test_sandboxed_chat_is_told_what_to_do(self):
+        (self.repo / ".git").chmod(0o555)
+        self.addCleanup((self.repo / ".git").chmod, 0o755)
+        self.assertIn("샌드박스 밖에서", self.loop("start", str(self.request), code=1))
 
     # ── 확인 명령이 판정한다 ──
 
@@ -159,8 +167,15 @@ class Loop(unittest.TestCase):
         self.assertEqual((self.log(), self.git("status", "--porcelain")), ([], "M code.txt"))
         self.answers(built("echo one >> code.txt"), reviewed())
         self.loop("run")  # 앞의 변경을 되돌리지 않고 이어서 한다
-        self.assertIn("끊긴 앞 세션의 변경", self.calls()[3]["prompt"])
+        self.assertIn("앞 세션의 변경이 남아 있다", self.calls()[3]["prompt"])
         self.assertIn("a\nb\none", (self.repo / "code.txt").read_text())
+
+    def test_check_script_is_the_one_the_planner_tried(self):
+        self.start({**plan(task("하나", "DRAFTS/1.sh")), "do": "printf 'grep -q one code.txt\\necho ok: 합계가 나온다' > DRAFTS/1.sh"},
+                   built("echo one >> code.txt"), reviewed())
+        self.assertIn("- 통과: 하나\n  ok: 합계가 나온다", self.loop("run"))  # 명령이 출력한 증거를 그대로 보인다
+        for call in self.calls()[1:]:
+            self.assertRegex(call["prompt"], r"`bash -e /\S+/check-1-1.sh`\n```bash\ngrep -q one code.txt\necho ok")
 
     def test_check_that_already_passes_is_flagged(self):
         self.start(plan(task("하나", "true")), built("echo one >> code.txt"), reviewed())
@@ -197,6 +212,14 @@ class Loop(unittest.TestCase):
         self.start(plan(task("하나", "grep -q one code.txt")), {"why": "usage limit reached", "exit": 1}, built("echo one >> code.txt"), reviewed())
         self.assertIn("하나 [codex]", self.loop("run"))
         self.assertIn("low", self.calls()[2]["argv"])  # heavy가 아니라 light의 다음 줄이다
+
+    def test_light_that_cannot_answer_hands_over_to_heavy(self):
+        (self.home / "config/orca-dev/models").write_text("plan claude opus\nheavy claude opus\nlight claude haiku\nreview codex\n")
+        self.start(plan(task("하나", "grep -q one code.txt")), {"do": "echo one >> code.txt; touch new.txt", "why": "답의 형식이 틀림"}, built(""), reviewed())
+        self.assertIn("하나 [claude opus]", self.loop("run"))
+        self.assertNotIn("앞 세션의 변경", self.calls()[1]["prompt"])
+        self.assertIn("앞 세션의 변경이 남아 있다", self.calls()[2]["prompt"])  # 해 둔 것을 버리지 않는다
+        self.assertRegex(self.loop("status"), r"haiku\) 2K 토큰, 0초, 끝내지 못함")
 
     def test_exit_zero_without_answer_is_a_failure(self):
         (self.home / "config/orca-dev/models").write_text("plan agy\nheavy agy g x\nlight agy\nreview claude\n")
@@ -284,7 +307,7 @@ class Loop(unittest.TestCase):
         self.git("commit", "-qam", "feat: mine")
         self.answers(reviewed(), reviewed())
         for _ in range(2):  # 같은 요청으로 다시 리뷰하면 처음부터 새로 한다
-            self.assertIn("- 실패: false", self.loop("review", str(self.request), "--check", "false"))
+            self.assertIn("- 실패: 저장소의 검사 `false`", self.loop("review", str(self.request), "--check", "false"))
         self.assertIn("실패:\n```bash\nfalse", self.calls()[1]["prompt"])
 
     # ── 이어하기 ──

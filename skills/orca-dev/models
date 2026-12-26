@@ -5,12 +5,12 @@
 # 설치되지 않은 CLI의 줄은 건너뛴다. 같은 역할이 여러 줄이면 위에서부터 쓰고,
 # 한도나 로그인 문제로 세션이 끝나지 못하면 다음 줄이 이어받는다.
 
-plan      claude  opus    high       # 계획
-heavy     claude  opus    -          # 판단이 필요한 구현과 리뷰 뒤의 수정
-light     claude  haiku   -          # 정할 것이 남지 않은 구현
+plan      claude  opus    -          # 계획과 확인 명령
+heavy     claude  opus    -          # 판단이 남는 구현, light가 통과하지 못한 구현, 리뷰 뒤의 수정
+light     claude  haiku   -          # 확인 명령으로 맞고 틀림이 갈리는 구현
 review    codex   -       -          # 구현과 다른 회사의 모델로 둔다
 
-plan      codex   -       high
+plan      codex   -       -
 heavy     codex   -       -
 light     codex   -       low
 review    claude  opus    -

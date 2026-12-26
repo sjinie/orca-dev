@@ -3,7 +3,7 @@
 전달, 확인 명령 실행, 커밋, 기록은 이 스크립트가 한다.
 
   loop.py start <요청 파일>            계획을 세운다. 요청을 고쳤으면 다시 부른다
-      --as light|heavy --check <명령>  계획 세션 없이 작업 하나로 시작한다
+      --check <명령>                   이 명령이 판정할 작은 일. 계획 세션 없이 시작한다
   loop.py run                          남은 단계를 끝까지 한다. 끊기면 다시 부른다
   loop.py review <요청 파일> [기준]    이미 커밋한 변경을 리뷰하고 고친다
       --check <명령>                   저장소의 검사 명령
@@ -19,6 +19,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -134,10 +135,12 @@ def execute(argv, text, limit, log):
     """(종료 코드, 표준 출력, 표준 오류). 출력은 log.out과 log.err에 바로 쌓인다."""
     hidden = ("ORCA_AGENT", "ORCA_PANE", "ORCA_TERMINAL", "CLAUDE_CODE_MESSAGING", "CLAUDE_EFFORT")  # 부른 채팅의 신원과 effort
     env = {k: v for k, v in os.environ.items() if not k.startswith(hidden)}
+    # Claude의 캐시는 한 시간짜리가 기본인데, 쓰는 값이 5분짜리의 1.6배다. 몇 분 만에 끝나는 세션에는 5분이면 된다.
+    env.update(ORCA_DEV_LOOP="1", FORCE_PROMPT_CACHING_5M="1")
     feed, out, err = (Path(f"{log}.{kind}") for kind in ("in", "out", "err"))
     feed.write_text(text)
     with feed.open() as i, out.open("w") as o, err.open("w") as e:
-        process = subprocess.Popen(argv, cwd=ROOT, env={**env, "ORCA_DEV_LOOP": "1"}, stdin=i, stdout=o, stderr=e, start_new_session=True)
+        process = subprocess.Popen(argv, cwd=ROOT, env=env, stdin=i, stdout=o, stderr=e, start_new_session=True)
         try:
             code = process.wait(limit)
         except subprocess.TimeoutExpired:
@@ -152,16 +155,17 @@ def execute(argv, text, limit, log):
 
 
 def ask(role, step, prompt, schema):
-    """새 세션 하나에 맡기고 답을 받는다. 형식에 맞는 답이 없으면 종료 코드와 상관없이 실패다."""
-    failed = []
-    for cli, model, effort in models()[role]:
+    """새 세션 하나에 맡기고 답을 받는다. 형식에 맞는 답이 없으면 종료 코드와 상관없이 실패고, 다음 줄의 모델이 이어받는다."""
+    failed, lines = [], models()
+    for cli, model, effort in lines[role] + (lines["heavy"] if role == "light" else []):
         who = cli if model == "-" else f"{cli} {model}"
         folder = RUN.dir / "log"
         folder.mkdir(exist_ok=True)
         log = folder / f"{len(list(folder.glob('*.in'))):02d} {step} {cli}"
         out = Path(f"{log}.json")
         launch, read = CLIS[cli]
-        argv, text = launch(role, prompt, schema, out)
+        left = "\n\n작업 폴더에 앞 세션의 변경이 남아 있다. `git status`와 `git diff`로 확인하고 이어서 한다." if role in ("light", "heavy") and unfinished() else ""
+        argv, text = launch(role, prompt + left, schema, out)
         flags = (["--model", model] if model != "-" else []) + (["--effort", effort] if effort != "-" else [])
         at = 2 if cli == "codex" else 1  # codex에서는 exec의 옵션이다
         show(f"{step} ({who})")
@@ -171,9 +175,10 @@ def ask(role, step, prompt, schema):
             answer, fresh, why = read(stdout, out)
         except (ValueError, KeyError, IndexError):
             answer, fresh, why = None, 0, None
-        if code == 0 and isinstance(answer, dict) and all(k in answer for k in schema["required"]):
-            RUN.state["spent"].append({"step": step, "by": who, "tokens": fresh, "seconds": round(time.time() - began)})
-            RUN.save()
+        done = code == 0 and isinstance(answer, dict) and all(k in answer for k in schema["required"])
+        RUN.state["spent"].append({"step": step, "by": who, "tokens": fresh, "seconds": round(time.time() - began), "done": done})
+        RUN.save()
+        if done:
             return answer, who
         failed.append(f"- {who}: {str(why or tail(stderr) or f'종료 코드 {code}')[:600]}")
     stop(f"{step}: 맡을 수 있는 모델이 없다. 아무것도 되돌리지 않았으니 run을 다시 부르면 여기서 이어진다.\n" + "\n".join(failed))
@@ -205,6 +210,11 @@ def untracked():
     return set(git("ls-files", "--others", "--exclude-standard", "-z").split("\0")) - {""}
 
 
+def unfinished():
+    """이 일이 만들고 아직 커밋하지 않은 변경. 시작할 때 이미 있던 추적하지 않는 파일은 사용자의 것이다."""
+    return dirty() or untracked() - set(RUN.state["untracked"])
+
+
 def default_branch():
     ref = subprocess.run(["git", "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"], cwd=ROOT, capture_output=True, text=True)
     names = [ref.stdout.strip(), "main", "master"]
@@ -213,7 +223,7 @@ def default_branch():
 
 
 def commit(message):
-    """(커밋, 훅이 거절한 이유). 시작할 때 이미 있던 추적하지 않는 파일은 사용자의 것이라 넣지 않는다."""
+    """(커밋, 훅이 거절한 이유)."""
     git("add", "-u")
     new = sorted(untracked() - set(RUN.state["untracked"]))
     if new:
@@ -230,7 +240,7 @@ class Run:
     def __init__(self, folder):
         self.dir = folder
         file = folder / "state.json"
-        self.state = json.loads(file.read_text()) if file.exists() else {"plans": 0, "steps": {}, "spent": [], "weak": [], "passed": {}}
+        self.state = json.loads(file.read_text()) if file.exists() else {"plans": 0, "steps": {}, "spent": [], "weak": [], "ran": {}}
 
     def write(self, name, content):
         part = self.dir / f"{name}.part"
@@ -288,16 +298,24 @@ def wall():
     return argv if subprocess.run([*argv, "/usr/bin/true"], capture_output=True).returncode == 0 else []
 
 
+def call(command):
+    """부르는 법. 계획 세션이 쓴 확인 명령은 기록 폴더에 스크립트로 있다."""
+    return f"bash -e {command}" if command.startswith(f"{RUN.dir}/") else command
+
+
 def check(command):
     """(통과했는지, 출력의 끝). 명령도 코드도 모델이 쓴 것이라 벽 안에서 돌린다."""
-    code, out, err = execute([*wall(), "/bin/bash", "-e", "-c", command], "", CHECK_LIMIT, RUN.dir / "check")
-    RUN.state["passed"][command] = code == 0
+    code, out, err = execute([*wall(), "/bin/bash", "-e", "-c", call(command)], "", CHECK_LIMIT, RUN.dir / "check")
+    RUN.state["ran"][command] = {"ok": code == 0, "said": tail(out + "\n" + err, 12, 800)}
     return code == 0, tail(out + "\n" + err)
 
 
 def checks():
+    """{명령: 사람이 알아볼 이름}"""
     plan = RUN.plan
-    return [c for c in [*(t["check"] for t in plan["tasks"]), plan["suite"]] if c]
+    named = {t["check"]: t["title"] for t in plan["tasks"]}
+    named.setdefault(plan["suite"], f"저장소의 검사 `{plan['suite']}`")
+    return {command: name for command, name in named.items() if command}
 
 
 # ── 단계 ─────────────────────────────────────────────────────────────────
@@ -311,30 +329,35 @@ def bullets(items):
     return "\n".join(f"- {item}" for item in items)
 
 
-def fence(command):
-    return f"```bash\n{command}\n```"
+def fence(text):
+    return f"```bash\n{text}\n```"
+
+
+def full(command):
+    """부르는 법과, 스크립트면 그 내용까지."""
+    return fence(command) if call(command) == command else f"`{call(command)}`\n{fence(Path(command).read_text().strip())}"
 
 
 def work(step, tiers, text, schema, commands, **record):
     """구현이나 수정 한 단계. 확인을 스크립트가 돌려 통과해야 커밋한다. 통과하지 못하면 새 세션이 한 번 더 한다."""
-    note = "## 이어받은 것\n\n작업 폴더에 끊긴 앞 세션의 변경이 남아 있다. `git diff`로 확인하고 이어서 한다." if dirty() else ""
+    note = ""
     RUN.state["doing"] = step
     RUN.save()
     for tier in tiers:
         answer, who = ask(tier, step, f"{text}\n\n{note}".strip(), schema)
         if answer["blocked"] and tier == "light":
-            note = f"## 이어받은 것\n\n앞 세션이 이 이유로 멈췄다. 정할 수 있으면 정하고 이어서 한다.\n\n{answer['blocked']}"
+            note = f"## 앞 세션이 멈춘 이유\n\n{answer['blocked']}\n\n정할 수 있으면 정하고 이어서 한다."
             continue
         if answer["blocked"]:
-            stop(f"{step}: {who}이 정하지 못하고 멈췄다.\n{answer['blocked']}\n{again()}")
+            stop(f"{step}: {who}이 정하지 못하고 멈췄다.\n{answer['blocked']}\n\n{wrong_check()} 사용자가 정할 일이면 묻고, {again()}")
         show(f"{step} 확인")
         failed = [(c, out) for c, (ok, out) in ((c, check(c)) for c in commands) if not ok]
         sha, refused = (None, "") if failed else commit(answer["commit_message"])
         if not failed and not refused:
             return RUN.finish(step, by=who, commit=sha, **record, **{k: v for k, v in answer.items() if k not in ("commit_message", "blocked")})
-        why = "\n\n".join(f"{fence(c)}\n출력:\n```text\n{out}\n```" for c, out in failed) or f"커밋 훅이 거절했다:\n```text\n{refused}\n```"
-        note = f"## 이어받은 것\n\n앞 세션의 변경이 작업 폴더에 있지만 통과하지 못했다. 원인을 찾아 고친다.\n\n{why}"
-    stop(f"{step}: 두 세션이 시도했지만 통과하지 못했다. 그대로 다시 부르면 또 실패한다.\n확인 명령이 틀렸으면 {RUN.dir}/plan.json에서 고치고, 아니면 사용자에게 알린다.\n\n{why}")
+        why = "\n\n".join(f"{fence(call(c))}\n출력:\n```text\n{out}\n```" for c, out in failed) or f"커밋 훅이 거절했다:\n```text\n{refused}\n```"
+        note = f"## 앞 세션이 통과하지 못한 것\n\n{why}\n\n원인을 찾아 고친다."
+    stop(f"{step}: 두 세션이 시도했지만 통과하지 못했다. 그대로 다시 부르면 또 실패한다.\n{wrong_check()} 아니면 사용자에게 알린다.\n\n{why}")
 
 
 def build(number, task):
@@ -351,7 +374,7 @@ def build(number, task):
         others and f"다른 세션이 맡는 작업:\n{bullets(others)}",
         f"## 맡은 작업: {task['title']}\n\n{task['do']}",
         task["files"] and f"먼저 볼 곳:\n{bullets(task['files'])}",
-        task["check"] and f"## 확인 명령\n\n{fence(task['check'])}",
+        task["check"] and f"## 확인 명령\n\n{full(task['check'])}",
         weak and "이 명령은 구현하기 전에도 통과했다. 새 동작의 증거가 되지 못하니, 그것을 증명하는 테스트를 더한다.",
         plan["suite"] and f"저장소의 검사:\n{fence(plan['suite'])}")
     # 가벼운 모델이 통과하지 못하면 판단하는 모델이 넘겨받는다.
@@ -368,7 +391,7 @@ def judge(step, name, base, *sections):
     for command in checks():
         ok, out = check(command)
         weak = " (구현 전에도 통과하던 명령이라 새 동작의 증거는 아니다)" if command in RUN.state["weak"] else ""
-        ran.append(f"{'통과' if ok else '실패'}{weak}:\n{fence(command)}" + ("" if ok else f"\n```text\n{out}\n```"))
+        ran.append(f"{'통과' if ok else '실패'}{weak}:\n{full(command)}" + ("" if ok else f"\n```text\n{out}\n```"))
     extra = untracked()
     answer, who = ask("review", step, prompt(
         "review", name and prompt(name), *sections,
@@ -384,7 +407,7 @@ def judge(step, name, base, *sections):
 def repair(step, findings):
     if findings and step not in RUN.state["steps"]:
         text = prompt("fix", f"## 사용자의 요청\n\n{RUN.request}", f"## 지적\n\n{json.dumps(findings, ensure_ascii=False, indent=1)}",
-                      checks() and "## 확인 명령\n\n" + "\n".join(map(fence, checks())))
+                      checks() and "## 확인 명령\n\n" + fence("\n".join(map(call, checks()))))
         work(step, ["heavy", "heavy"], text, FIX, checks())
 
 
@@ -444,8 +467,19 @@ def asked(plan):
         f"\n추천대로 하기로 하면 `run --agreed`. 아니면: {again()}")
 
 
+def wrong_check():
+    return f"확인 명령이 틀렸으면 {RUN.dir}의 check-*.sh나 plan.json에서 고치고 run을 다시 부른다."
+
+
 def again():
     return f"사용자의 답을 {RUN.dir}/request.md에 그대로 덧붙이고 그 파일로 start를 다시 부른다."
+
+
+def proof(command, name):
+    """마지막 코드에 돌린 결과. 명령이 출력한 것을 그대로 보인다."""
+    ran = RUN.state["ran"][command]
+    weak = " (구현 전에도 통과하던 명령)" if command in RUN.state["weak"] else ""
+    return f"{'통과' if ran['ok'] else '실패'}{weak}: {name}" + "".join(f"\n  {line}" for line in ran["said"].splitlines())
 
 
 def table(plan):
@@ -468,12 +502,12 @@ def report():
         tokens[kind] = tokens.get(kind, 0) + s["tokens"]
     sections = {
         "한 일": [f"{r['title']} [{r['by']}]: {r['summary']}" for r in built],
-        "스크립트가 마지막 코드에 돌린 확인": [f"{'통과' if state['passed'][c] else '실패'}{' (구현 전에도 통과하던 명령)' if c in state['weak'] else ''}: {c}" for c in checks()],
+        "스크립트가 마지막 코드에 돌린 확인": [proof(*named) for named in checks().items()],
         "리뷰": [f"{r['by']}: 고칠 것 {len(r['must_fix'])}개" + "".join(f"\n  - {f['title']}" for f in r["must_fix"]) for r in reviews],
         "고친 것": [f for r in repairs for f in r["fixed"]],
         "고치지 않은 지적과 이유": [f"{d['title']}: {d['reason']}" for r in repairs for d in r["declined"]],
         "리뷰어가 보지 않은 커밋": unseen,
-        "요청에 없어 정한 것": plan["decisions"] + [d for r in built for d in r["decisions"]],
+        "구현하며 정한 것": [d for r in built for d in r["decisions"]],
         "리뷰어가 사용자에게 알리는 것": [t for r in reviews for t in r["tell_user"]],
         "확인하지 못한 것": [t for r in reviews for t in r["not_checked"]],
         "이번에 하지 않은 것": plan["later"],
@@ -516,19 +550,30 @@ def open_run(file, fresh=False):
     return held
 
 
-def start(tier, command):
+def start(command):
     state = RUN.state
     if dirty() and not state.get("doing"):
         stop(f"커밋하지 않은 변경이 있다. 이 일의 것이 아니면 사용자에게 알린다.\n{dirty()}")
     state["plans"] += 1
     RUN.save()
-    if tier:
+    if command:
         plan = {"questions": [], "decisions": [], "suite": "", "later": [], "tasks": [
-            {"title": RUN.dir.name, "tier": tier, "files": [], "do": "요청 전체를 구현한다.", "check": command}]}
+            {"title": RUN.dir.name, "tier": "light", "files": [], "do": "요청 전체를 구현한다.", "check": command}]}
+        ok, out = check(command)
+        print(f"확인 명령은 지금 {'통과한다' if ok else '실패한다'}. 구현이 없어서 실패한 것이 아니면 명령을 고쳐 start를 다시 부른다.\n{out}\n")
     else:
         at, before = head(), dirty()
         done = [f"{r['title']} ({r['commit'][:9]})" for r in state["steps"].values() if r.get("title") and r["commit"]]
-        plan, _ = ask("plan", "계획", prompt("plan", f"## 사용자의 요청\n\n{RUN.request}", done and f"이미 커밋된 작업. 남은 것만 계획한다:\n{bullets(done)}"), PLAN)
+        with tempfile.TemporaryDirectory(prefix="orca-dev-") as drafts:  # 기록 폴더는 .git 안이라 샌드박스가 있는 CLI는 쓰지 못한다
+            drafts = os.path.realpath(drafts)
+            plan, _ = ask("plan", "계획", prompt(
+                "plan", f"## 사용자의 요청\n\n{RUN.request}", done and f"이미 커밋된 작업. 남은 것만 계획한다:\n{bullets(done)}",
+                f"확인 스크립트를 쓸 폴더: {drafts}"), PLAN)
+            for number, task in enumerate(plan["tasks"], 1):
+                written = re.search(re.escape(drafts) + r"/[\w./-]+", task["check"])
+                if written:
+                    task["check"] = f"{RUN.dir}/check-{state['plans']}-{number}.sh"
+                    shutil.copyfile(written.group(), task["check"])
         if (head(), dirty()) != (at, before):
             stop(f"계획하는 세션이 작업 폴더를 바꿨다. 이 계획은 쓰지 않는다.\n{dirty()}")
     RUN.write("plan.json", plan)
@@ -536,8 +581,6 @@ def start(tier, command):
     for title, items in (("요청에 없어 정한 것", plan["decisions"]), ("이번에 하지 않는 것", plan["later"])):
         if items:
             print(f"\n{title}\n{bullets(items)}")
-    if checks():
-        print("\n스크립트가 돌릴 확인 명령\n" + "\n".join(map(fence, checks())))
     if plan["questions"]:
         print(f"\n사용자가 정할 것\n{asked(plan)}")
 
@@ -548,7 +591,7 @@ def status():
     if (RUN.dir / "plan.json").exists():
         print(table(RUN.plan))
     for s in state["spent"]:
-        print(f"  {s['step']} ({s['by']}) {s['tokens'] / 1000:.0f}K 토큰, {s['seconds']}초")
+        print(f"  {s['step']} ({s['by']}) {s['tokens'] / 1000:.0f}K 토큰, {s['seconds']}초{'' if s['done'] else ', 끝내지 못함'}")
     print(f"요청과 기록: {RUN.dir}")
 
 
@@ -560,7 +603,6 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True, metavar="명령")
     p = sub.add_parser("start")
     p.add_argument("request")
-    p.add_argument("--as", dest="tier", choices=("light", "heavy"))
     p.add_argument("--check", default="")
     p = sub.add_parser("run")
     p.add_argument("--agreed", action="store_true")
@@ -595,7 +637,7 @@ def main():
         stop("이 작업 폴더에서 시작한 일이 없다.")
     try:
         if args.command == "start":
-            start(args.tier, args.check)
+            start(args.check)
         elif args.command == "review":
             base = args.base or default_branch() or stop("기준을 찾지 못했다. 기준 브랜치나 커밋을 함께 준다.")
             RUN.state.update(base=git("merge-base", "HEAD", base), untracked=sorted(untracked()))
@@ -611,4 +653,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except PermissionError as error:
+        stop(f"{error.filename}에 쓸 수 없다. 이 대화의 샌드박스가 막은 것이면, 샌드박스 밖에서 실행하는 승인을 받아 같은 명령을 다시 부른다.")
