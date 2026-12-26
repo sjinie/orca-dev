@@ -267,52 +267,35 @@ class Loop(unittest.TestCase):
         self.assertIn("- 통과: 하나\n- 통과: 둘", self.loop("run"))
         self.assertIn("grep -q one code.txt", self.calls()[-1]["prompt"])
 
-    def test_replanning_can_retire_a_check_the_new_request_contradicts(self):
-        self.start(plan(task("CSV", "grep -q CSV code.txt"), task("제목", "grep -q title new.txt"), task("메뉴", "false", "heavy")),
-                   built("echo CSV > code.txt"), built("echo title > new.txt"), built("", blocked="무엇?"))
-        self.loop("run", code=1)
-        self.said = "CSV 대신 JSON으로, 메뉴는 빼"
-        out = self.start(plan(task("JSON", "grep -q JSON code.txt"), outdated=["작업 1-1"]), built("echo JSON > code.txt; rm new.txt"), built("echo title > new.txt"), reviewed())
-        self.assertIn("작업 1-1: CSV", self.calls()[4]["prompt"])
-        self.assertIn("확인: `grep -q CSV code.txt`", self.calls()[4]["prompt"])
-        self.assertIn("'CSV'의 확인은 요청이 바뀌어", out)
-        out = self.loop("run")
-        self.assertIn("- 통과: 제목\n- 통과: JSON", out)  # 어긋나지 않는 확인은 계속 판정한다
-        self.assertIn("'CSV'의 확인은 요청이 바뀌어", out)
-        self.assertNotIn("grep -q CSV", self.calls()[-1]["prompt"])
-
     def retired(self, *more):
         """CSV를 만든 뒤, 그 확인을 빼고 JSON으로 바꾸는 계획까지 세운 일."""
-        self.start(plan(task("CSV", "grep -q CSV code.txt"), task("메뉴", "false", "heavy")), built("echo CSV > code.txt"), built("", blocked="무엇?"))
+        self.start(plan(task("CSV", "grep -q CSV code.txt"), task("제목", "test -f title"), task("메뉴", "false", "heavy")),
+                   built("echo CSV > code.txt"), built("touch title"), built("", blocked="무엇?"))
         self.loop("run", code=1)
         self.said = "CSV 대신 JSON으로, 메뉴는 빼"
         self.start(plan(task("JSON", "grep -q JSON code.txt"), *more, outdated=["작업 1-1"]))
 
-    def test_retired_check_returns_when_the_user_changes_back(self):
-        for by_check in (False, True):
-            with self.subTest(by_check=by_check):
-                self.setUp()
-                self.retired()
-                self.said = "CSV 그대로 유지하고 메뉴만 추가"
-                work = [built("echo menu > menu; echo other > code.txt"), built("echo CSV > code.txt"), reviewed()]
-                if by_check:
-                    self.answers(*work)
-                    out = self.loop("start", "monthly", "--check", "test -f menu")
-                else:
-                    out = self.start(plan(task("메뉴", "test -f menu")), *work)
-                    self.assertIn("확인 (앞 계획의 outdated): `grep -q CSV code.txt`", self.calls()[4]["prompt"])
-                self.assertNotIn("더는 돌리지 않는다", out)
-                self.assertIn("- 통과: CSV\n- 통과: ", self.loop("run"))
-                self.assertEqual(self.git("show", "HEAD:code.txt"), "CSV")
+    def test_replanning_can_retire_a_check_the_new_request_contradicts(self):
+        self.retired()
+        self.assertRegex(self.calls()[-1]["prompt"], r"작업 1-1: CSV \(\w+\)\n  확인: `grep -q CSV code.txt`")
+        self.answers(built("echo JSON > code.txt; rm title"), built("touch title"), reviewed())
+        self.assertIn("- 통과: 제목\n- 통과: JSON", self.loop("run"))  # 어긋나지 않는 확인은 계속 판정한다
+        self.assertNotIn("grep -q CSV", self.calls()[-1]["prompt"])
 
-    def test_small_job_keeps_a_check_retired_that_no_longer_holds(self):
+    def test_retired_check_returns_when_the_user_changes_back(self):
+        self.retired()
+        self.said = "CSV 그대로 유지하고 메뉴만 추가"
+        self.start(plan(task("메뉴", "test -f menu")), built("touch menu; echo other > code.txt"), built("echo CSV > code.txt"), reviewed())
+        self.assertIn("- 통과: CSV\n- 통과: 제목\n- 통과: 메뉴", self.loop("run"))
+
+    def test_small_job_leaves_a_retired_check_out(self):
         self.retired(task("색", "false", "heavy"))
         self.answers(built("echo JSON > code.txt"), built("", blocked="무엇?"))
         self.loop("run", code=1)
-        self.answers(built("echo menu > menu"), reviewed())
+        self.answers(built("touch menu"), reviewed())
         self.said = "메뉴도 추가"
         self.loop("start", "monthly", "--check", "test -f menu")
-        self.assertIn("- 통과: JSON\n- 통과: monthly", self.loop("run"))
+        self.assertIn("- 통과: 제목\n- 통과: JSON\n- 통과: monthly", self.loop("run"))
 
     def test_repository_path_with_a_space(self):
         self.repo = self.repo.rename(self.home / "my project")
@@ -401,7 +384,7 @@ class Loop(unittest.TestCase):
         self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), reviewed())
         first, again = self.calls()[0]["prompt"], self.calls()[-1]["prompt"]
         self.assertRegex(again, "합계를 보여 줘\n\n## 사용자가 뒤에 한 말.*\n\n왼쪽 것으로 해")  # 답만 넘기면 요청에 이어 적는다
-        self.assertEqual(["plan.json" in p for p in (first, again)], [False, True])  # 이미 본 계획에서 달라질 것만 고친다
+        self.assertEqual(["사용자가 이미 본 계획" in p for p in (first, again)], [False, True])
         self.loop("run")
         self.assertIn("왼쪽 것으로 해", self.calls()[-1]["prompt"])  # 리뷰어도 나중에 정한 것을 안다
 
@@ -433,6 +416,15 @@ class Loop(unittest.TestCase):
         self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), reviewed("헛것"), fixed("", "헛것", message=""), reviewed())
         self.assertNotIn("리뷰어가 보지 않은 커밋", self.loop("run"))
         self.assertEqual(self.log(), ["feat: x"])
+
+    def test_change_after_the_review_is_reviewed_too(self):
+        self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), reviewed("버그"), {"answer": {**fixed("")["answer"], "blocked": "무엇?"}})
+        self.loop("run", code=1)
+        self.said = "둘도 더해"
+        self.start(plan(task("둘", "grep -q two code.txt")), built("echo two >> code.txt"), reviewed())
+        self.loop("run")
+        self.assertRegex(self.calls()[-1]["prompt"], r"\+one\n\+two")
+        self.assertNotIn("이번은 재확인이다", self.calls()[-1]["prompt"])
 
     def test_review_that_touches_code_is_thrown_away(self):
         self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), reviewed(do="echo x >> code.txt"))
@@ -484,6 +476,8 @@ class Loop(unittest.TestCase):
     def test_next_request_starts_from_here(self):
         self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), reviewed())
         self.loop("run")
+        self.said = ""
+        self.assertIn("사용자의 말이 필요하다", self.loop("start", "monthly", code=1))
         self.said = "이제 평균도"
         self.start(plan(task("평균", "grep -q avg code.txt")), built("echo avg >> code.txt"), reviewed())
         self.loop("run")

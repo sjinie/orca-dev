@@ -55,6 +55,7 @@ def many(item):
 
 TASK = obj(title=TEXT, tier={"type": "string", "enum": ["light", "heavy"]}, files=many(TEXT), do=TEXT, check=TEXT)
 PLAN = obj(questions=many(obj(question=TEXT, recommended=TEXT)), decisions=many(TEXT), suite=TEXT, tasks=many(TASK), later=many(TEXT), outdated=many(TEXT))
+NO_PLAN = {"questions": [], "decisions": [], "suite": "", "tasks": [], "later": [], "outdated": []}
 BUILD = obj(summary=TEXT, commit_message=TEXT, decisions=many(TEXT), blocked=TEXT)
 FIX = obj(fixed=many(TEXT), declined=many(obj(title=TEXT, reason=TEXT)), commit_message=TEXT, blocked=TEXT)
 FINDING = obj(title=TEXT, where=TEXT, why=TEXT, repro=TEXT, output=TEXT, smallest_fix=TEXT)
@@ -277,16 +278,13 @@ class Run:
 
     @property
     def request(self):
-        return (self.dir / "request.md").read_text().strip()
-
-    @property
-    def planned(self):
-        """지금 요청에 맞는 계획이 있는지. 다시 계획하다 멈추면 남아 있는 plan.json은 앞 요청의 것이다."""
-        return (self.dir / "plan.json").exists() and not self.state.get("planning")
+        file = self.dir / "request.md"
+        return file.read_text().strip() if file.exists() else ""
 
     @property
     def plan(self):
-        return json.loads((self.dir / "plan.json").read_text()) if self.planned else stop(f"지금 요청에 맞는 계획이 없다. `start {self.dir.name}`부터 다시 부른다.")
+        file = self.dir / "plan.json"
+        return json.loads(file.read_text()) if file.exists() else stop(f"지금 요청에 맞는 계획이 없다. `start {self.dir.name}`부터 다시 부른다.")
 
     def finish(self, step, **record):
         self.state["steps"][step] = record
@@ -353,9 +351,9 @@ def check(command):
 
 
 def checks(upto=None):
-    """{명령: 사람이 알아볼 이름}. 다시 계획하기 전에 끝낸 작업(이 계획이 뺀 것은 말고), 이 계획의 upto번째까지의 작업, 저장소의 검사."""
+    """{명령: 사람이 알아볼 이름}. 다시 계획하기 전에 끝낸 작업, 이 계획의 upto번째까지의 작업, 저장소의 검사."""
     plan, now = RUN.plan, f"작업 {RUN.state['plans']}-"
-    named = {r["check"]: r["title"] for step, r in RUN.state["steps"].items() if r.get("check") and not step.startswith(now) and step not in plan.get("outdated", [])}
+    named = {r["check"]: r["title"] for step, r in RUN.state["steps"].items() if r.get("check") and not step.startswith(now) and step not in plan["outdated"]}
     named.update((t["check"], t["title"]) for t in plan["tasks"][:upto])
     named.setdefault(plan["suite"], f"저장소의 검사 `{plan['suite']}`")
     return {command: name for command, name in named.items() if command}
@@ -445,14 +443,9 @@ def judge(step, name, base, *sections):
     RUN.finish(step, by=who, saw=at, **answer)
 
 
-def decided(plan):
-    """계획이 정한 것과, 요청이 바뀌어 이 계획에서 뺀 확인."""
-    return plan["decisions"] + [f"끝난 작업 '{RUN.state['steps'][step]['title']}'의 확인은 요청이 바뀌어 더는 돌리지 않는다" for step in plan.get("outdated", [])]
-
-
 def settled():
     """요청에 답이 없어 계획과 구현이 정한 것."""
-    return decided(RUN.plan) + [d for r in RUN.state["steps"].values() for d in r.get("decisions", [])]
+    return RUN.plan["decisions"] + [d for r in RUN.state["steps"].values() for d in r.get("decisions", [])]
 
 
 def repair(step, findings):
@@ -590,40 +583,35 @@ def open_run(name, fresh=False):
     """이 이름의 일을 연다. 끝나지 않은 일이면 넘겨받은 말을 요청에 이어 적고, 끝난 일은 옆으로 옮기고 새로 시작한다."""
     global RUN
     name, said = re.sub(r"[^\w.-]+", "-", name).strip("-."), heard()
-    folder = RECORDS / name
-    file = folder / "request.md"
-    request = file.read_text().strip() if name and file.exists() else ""
-    if not name or not (said or request):
+    RUN = Run(RECORDS / name)
+    before = "" if RUN.state.get("finished") else RUN.request
+    if not name or not (said or before):
         stop("이름과 사용자의 말이 필요하다. 말은 표준 입력으로 넘긴다: start <이름> <<'END_OF_REQUEST'")
-    folder.mkdir(parents=True, exist_ok=True)
-    RUN = Run(folder)
+    RUN.dir.mkdir(parents=True, exist_ok=True)
     held = lock() or stop(f"{name}은 이미 돌고 있다. status로 본다.")
     if RUN.state.get("finished") or fresh and RUN.state["steps"]:
-        folder.rename(next(p for p in (folder.with_name(f"{name}.{n}") for n in range(1, 1000)) if not p.exists()))
-        folder.mkdir()
-        RUN = Run(folder)
+        RUN.dir.rename(next(p for p in (RECORDS / f"{name}.{n}" for n in range(1, 1000)) if not p.exists()))
+        RUN = Run(RECORDS / name)
+        RUN.dir.mkdir()
         held = lock()
-        said, request = said or request, ""
+        said, before = said or before, ""
     if said:
-        RUN.write("request.md", said if request in said else f"{request}\n\n## 사용자가 뒤에 한 말 (앞과 다르면 이것을 따른다)\n\n{said}")
+        RUN.write("request.md", said if before in said else f"{before}\n\n## 사용자가 뒤에 한 말 (앞과 다르면 이것을 따른다)\n\n{said}")
     (RECORDS / ".current").write_text(name)
     return held
 
 
 def start(command):
-    state = RUN.state
-    state["planning"] = True  # 새 계획을 저장할 때까지 run을 막는다
-    RUN.save()
+    state, plan_file, seen = RUN.state, RUN.dir / "plan.json", RUN.dir / "plan-before.json"
+    if plan_file.exists():
+        plan_file.replace(seen)  # 새 계획이 설 때까지 run이 옛 계획으로 만들지 못한다
     if dirty() and not state.get("doing"):
         stop(f"커밋하지 않은 변경이 있다. 이 일의 것이 아니면 사용자에게 알린다.\n{dirty()}")
     state["plans"] += 1
+    state["steps"] = {step: r for step, r in state["steps"].items() if step.startswith("작업")}  # 달라진 코드는 리뷰도 처음부터 받는다
     RUN.save()
-    done = {step: r for step, r in state["steps"].items() if r.get("title")}
-    earlier = RUN.dir / "plan.json"
-    excluded = json.loads(earlier.read_text()).get("outdated", []) if earlier.exists() else []
     if command:
-        # 고를 계획 세션이 없으니, 앞 계획이 뺀 확인은 지금 코드에서 통과하면 되살린다
-        plan = {"questions": [], "decisions": [], "outdated": [step for step in excluded if not check(done[step]["check"])[0]], "suite": "", "later": [], "tasks": [
+        plan = {**NO_PLAN, "outdated": json.loads(seen.read_text())["outdated"] if seen.exists() else [], "tasks": [
             {"title": RUN.dir.name, "tier": "light", "files": [], "do": "요청 전체를 구현한다.", "check": keep(command, 1)}]}
         ok, out = check(plan["tasks"][0]["check"])
         if ok and not state.get("doing"):
@@ -632,31 +620,29 @@ def start(command):
             print(f"확인 명령은 지금 이렇게 실패한다. 구현이 없어서가 아니면 명령을 고쳐 start를 다시 부른다.\n{out}\n")
     else:
         at, before = head(), dirty()
-        told = bullets(f"{step}: {r['title']} ({(r['commit'] or '바뀐 것 없음')[:9]})" + (f"\n  확인{' (앞 계획의 outdated)' if step in excluded else ''}: `{call(r['check'])}`" if r["check"] else "") for step, r in done.items())
+        done = bullets(f"{step}: {r['title']} ({(r['commit'] or '바뀐 것 없음')[:9]})" + (f"\n  확인: `{call(r['check'])}`" if r["check"] else "")
+                       for step, r in state["steps"].items() if r.get("title"))
         with tempfile.TemporaryDirectory(prefix="orca-dev-") as drafts:  # 기록 폴더는 .git 안이라 샌드박스가 있는 CLI는 쓰지 못한다
             plan, _ = ask("plan", "계획", prompt(
-                "plan", f"## 사용자의 요청\n\n{RUN.request}", done and f"이미 끝난 작업. 남은 것만 계획한다. 여기 적힌 확인은 뒤 작업에도 계속 돌린다:\n{told}",
-                earlier.exists() and f"사용자가 이미 본 계획: {earlier}. 확인 스크립트의 경로도 그 안에 있다. 뒤에 한 말 때문에 달라지는 것만 고치고 나머지는 그대로 둔다.",
+                "plan", f"## 사용자의 요청\n\n{RUN.request}", done and f"이미 끝난 작업. 남은 것만 계획한다. 여기 적힌 확인은 뒤 작업에도 계속 돌린다:\n{done}",
+                seen.exists() and f"사용자가 이미 본 계획: {seen}. 확인 스크립트의 경로도 그 안에 있다. 뒤에 한 말 때문에 달라지는 것만 고치고 나머지는 그대로 둔다.",
                 f"확인 스크립트를 쓸 폴더: {os.path.realpath(drafts)}"), PLAN)
             for number, task in enumerate(plan["tasks"], 1):
                 task["check"] = keep(task["check"], number)
         if (head(), dirty()) != (at, before):
             stop(f"계획하는 세션이 작업 폴더를 바꿨다. 이 계획은 쓰지 않는다.\n{dirty()}")
-        plan["outdated"] = [step for step in dict.fromkeys(plan["outdated"]) if done.get(step, {}).get("check")]
     RUN.write("plan.json", plan)
-    state["planning"] = False
-    RUN.save()
     print(f"{outline(plan)}\n\n요청과 기록: {RUN.dir}")
 
 
 def outline(plan):
-    parts = {"작업": table(plan), "요청에 없어 정한 것": bullets(decided(plan)), "이번에 하지 않는 것": bullets(plan["later"]),
+    parts = {"작업": table(plan), "요청에 없어 정한 것": bullets(plan["decisions"]), "이번에 하지 않는 것": bullets(plan["later"]),
              "사용자가 정할 것": plan["questions"] and asked(plan)}
     return "\n\n".join(f"{title}\n{text}" for title, text in parts.items() if text)
 
 
 def status():
-    state, planned = RUN.state, RUN.planned
+    state, planned = RUN.state, (RUN.dir / "plan.json").exists()
     left = "run으로 이어진다" if planned else f"지금 요청에 맞는 계획이 없으니 `start {RUN.dir.name}`부터 다시 부른다"
     print(f"{RUN.dir.name}: {'돌고 있다' if not lock() else '끝났다' if state.get('finished') else f'멈춰 있다. {left}'}\n")
     for s in state["spent"]:
@@ -708,8 +694,8 @@ def main():
             start(args.check)
         elif args.command == "review":
             base = args.base or default_branch() or stop("기준을 찾지 못했다. 기준 브랜치나 커밋을 함께 준다.")
-            RUN.state.update(base=git("merge-base", "HEAD", base), untracked=sorted(untracked()), planning=False)
-            RUN.write("plan.json", {"questions": [], "decisions": [], "suite": args.check, "later": [], "tasks": []})
+            RUN.state.update(base=git("merge-base", "HEAD", base), untracked=sorted(untracked()))
+            RUN.write("plan.json", {**NO_PLAN, "suite": args.check})
             run()
         else:
             run(args.agreed)
