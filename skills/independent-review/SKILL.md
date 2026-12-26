@@ -10,7 +10,7 @@ allowed-tools: Bash("${CLAUDE_SKILL_DIR}/review.sh" *)
 
    `"${CLAUDE_SKILL_DIR}/review.sh" first <요청 파일> [기준 브랜치나 커밋]`
 
-   리뷰어는 Codex다. 이 세션이 Codex이거나 Codex가 한도나 로그인 문제로 실패하면 앞에 `REVIEWER=claude`를 붙인다.
+   리뷰어는 Codex다. 이 세션이 Codex이거나 Codex를 쓸 수 없으면(한도, 로그인, 설치 안 됨) 앞에 `REVIEWER=claude`를 붙인다.
 3. **must_fix를 하나씩 처리한다.** 재현 명령부터 돌린다.
    - 재현되면 가장 작게 고친다. 재현 명령이 기대한 결과를 내고 저장소의 검사가 통과하면 커밋한다. 원인이 같은 것은 한 번에 고친다.
    - 재현되지 않거나 사용자가 정한 것과 어긋나면 고치지 않고 그 근거를 보고에 적는다.
