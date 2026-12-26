@@ -1,34 +1,52 @@
 # orca-dev
 
-코딩 에이전트가 자기가 쓴 코드를 스스로 합격시키는 일을 막는 스킬 세 개입니다. 코드는 한 세션이 끝까지 쓰고, 다 됐다는 판정은 그 대화를 보지 않은 새 세션이 합니다.
+요청 하나를 계획, 구현, 검증으로 나눠 서로의 대화를 모르는 새 세션에 차례로 맡기는 스킬입니다. Claude Code, Codex, Antigravity의 모델을 섞어 쓸 수 있고, 지금 대화에는 요청과 결과만 남습니다.
 
 ```text
-/next-run                다음 작업을 요청 파일로 쓰고, 확인받은 뒤 새 세션을 연다
-    │
-/orca-dev <요청>         세션 하나, 브랜치 하나
-    1. 요청을 파일로 고정한다
-    2. 구현하고 커밋한다
-    3. 독립 리뷰         첫 리뷰 → 고치기 → 재확인 한 번
-    4. 보고한다          푸시와 PR은 여기서 묻는다
+지금 대화     요청을 파일로 쓴다                          보고를 전한다
+                 │                                        ▲
+loop.py          ▼                                        │
+  계획  heavy    빈칸을 정하고, 지금은 실패하는 확인 스크립트를 쓴다
+  구현  light    그 스크립트가 통과할 때까지 만든다. 못 하면 heavy가 이어받는다
+  확인  (모델 없음)  스크립트를 직접 돌려서 통과한 것만 커밋한다
+  검증  review   요청, 변경, 확인 결과만 보고 판정한다. 다른 회사의 모델이다
+  수정  heavy    지적을 한꺼번에 고치고, 재확인은 한 번만 받는다
 ```
 
-| 스킬 | 부르는 법 | 하는 일 |
-|---|---|---|
-| [`orca-dev`](skills/orca-dev/SKILL.md) | `/orca-dev <요청 또는 요청 파일>` | 작업 하나를 위 순서로 끝냅니다. |
-| [`independent-review`](skills/independent-review/SKILL.md) | "독립 리뷰 받아 줘" | 커밋한 변경에 리뷰 단계만 돌립니다. `/orca-dev`도 이 스킬을 부릅니다. |
-| [`next-run`](skills/next-run/SKILL.md) | `/next-run` | 지금 대화에서 정한 것을 요청 파일로 옮기고 새 Orca 워크트리에서 `/orca-dev`를 시작합니다. |
+## 쓰는 법
 
-언제 무엇을 부르고, 요청을 어떻게 쓰고, 보고에서 무엇을 볼지는 [Orca에서 쓰는 법](docs/orca-guide.md)에 있습니다.
+| 부르는 말 | 하는 일 |
+|---|---|
+| `/orca-dev <요청>` | 계획부터 보고까지 합니다. 사용자가 정할 것이 있으면 구현하기 전에 한 번에 묻습니다. |
+| `/orca-dev 이어서` | 끊긴 단계부터 합니다. 새 대화에서 불러도 됩니다. |
+| `/orca-dev setup` | 역할마다 어느 모델을 쓸지 고릅니다. 하지 않으면 기본 표를 씁니다. |
+| "독립 리뷰 받아 줘" | 이미 커밋한 변경을 검증하고, 지적을 고치고, 재확인받습니다. |
 
-## 리뷰
+언제 무엇을 부르고 보고에서 무엇을 볼지는 [Orca에서 쓰는 법](docs/orca-guide.md)에 있습니다.
 
-- **쓴 쪽은 리뷰어에게 설명하지 못합니다.** 리뷰어의 프롬프트는 [`review.sh`](skills/independent-review/review.sh)가 요청 파일, 커밋 범위, [고정된 지침](skills/independent-review/reviewer.md)으로만 만듭니다.
-- **실행한 것만 지적합니다.** 지적마다 재현 명령과 실제 출력이 붙고, 고치는 쪽도 재현부터 합니다.
-- **고칠 것과 알릴 것을 나눕니다.** 요청과 다르게 동작하는 것과 평소 쓰다가 겪을 문제만 고칩니다. 특별한 조건을 만들어야 나는 문제와 요청에 답이 없는 것은 사용자에게 한 줄씩 알립니다. 재현된다고 모두 고치면 구현이 요청보다 커집니다.
-- **두 번에서 멈춥니다.** 두 번째는 앞의 지적이 해결됐는지와, 고치다가 깨뜨린 것이 있는지만 봅니다. 지적이 없을 때까지 되풀이하면 끝나지 않을 수 있습니다. 위의 구분이 없던 시험에서는 세 번째 리뷰에서도 새 지적이 3건 나왔습니다.
-- **끊긴 리뷰는 리뷰로 치지 않습니다.** 사용량 한도로 끝나지 못했거나 리뷰어가 파일을 바꿨으면 오류로 끝납니다.
+## 막으려는 것과 막는 방법
 
-리뷰어는 Codex이고, 한도나 로그인 문제로 쓸 수 없으면 새 Claude 세션이 대신합니다. 모델은 각 CLI의 설정을 따릅니다. 결과는 워크트리의 git 폴더에 `independent-review/first.json`과 `recheck.json`으로 남으므로, 세션의 보고와 맞는지 직접 볼 수 있습니다.
+| 문제 | 방법 |
+|---|---|
+| 자기가 쓴 코드를 자기가 합격시킨다 | 구현하기 전에 다른 세션이 확인 스크립트를 쓰고, `loop.py`가 그것을 돌려 합격을 정합니다. 리뷰어는 구현한 쪽의 설명도 계획도 받지 않습니다. |
+| 대화가 길어질수록 문맥이 흐려진다 | 단계마다 새 세션입니다. 넘기는 것은 파일뿐이고, 전부 `.git/orca-dev/<이름>/`에 남아 어느 대화에서든 이어집니다. |
+| 같은 내용을 되풀이해 읽는다 | 세션마다 자기 몫만 받고, 스킬과 플러그인과 MCP 없이 시작합니다. 누구에게 무엇을 넘길지는 모델이 아니라 스크립트가 정합니다. |
+| 간단한 일에도 비싼 모델을 쓴다 | 확인 스크립트가 맞고 틀림을 가릴 수 있는 일은 light가 만듭니다. 통과하지 못할 때만 heavy가 이어받습니다. |
+| 리뷰가 끝나지 않는다 | 요청과 다르거나 평소 쓰다가 겪을 문제만 고치고, 나머지는 사용자에게 한 줄씩 알립니다. 리뷰 한 번, 재확인 한 번에서 멈춥니다. |
+
+## 모델
+
+역할마다 한 줄이고, 같은 역할이 여러 줄이면 위에서부터 씁니다. 한도나 로그인 문제로 세션이 끝나지 못하면 다음 줄이 이어받습니다. 설치하지 않은 CLI의 줄은 건너뜁니다. 기본값은 [`models`](skills/orca-dev/models)에 있습니다.
+
+```text
+# 역할    CLI     모델    effort     (-는 그 CLI의 기본값)
+plan      claude  opus    -
+heavy     claude  opus    -
+light     claude  haiku   -
+review    codex   -       -
+```
+
+바꾸려면 `/orca-dev setup`을 부르거나, 이 파일을 `~/.config/orca-dev/models`로 복사해 고칩니다. CLI는 `claude`, `codex`, `agy`를 쓸 수 있습니다.
 
 ## 설치
 
@@ -40,24 +58,48 @@ npx skills add sjinie/orca-dev -g
 
 ```bash
 git clone https://github.com/sjinie/orca-dev ~/orca-dev
-for s in orca-dev independent-review next-run; do
-  ln -s ~/orca-dev/skills/$s ~/.agents/skills/$s
-  ln -s ../../.agents/skills/$s ~/.claude/skills/$s
-done
+ln -s ~/orca-dev/skills/orca-dev ~/.agents/skills/orca-dev
+ln -s ../../.agents/skills/orca-dev ~/.claude/skills/orca-dev
 ```
 
-- 리뷰에는 `jq`와 로그인된 `codex` CLI가 필요합니다. `claude` CLI만 있어도 됩니다.
-- `/next-run`은 [Orca](https://github.com/stablyai/orca) 안에서만 됩니다. 나머지 둘은 어디서나 됩니다.
-- 요청 파일과 리뷰 기록은 `.git` 안에 둡니다. Claude Code의 `acceptEdits` 모드와 Codex의 기본 샌드박스는 이곳에 쓰는 것을 막으므로, 그때는 쓰기를 승인해야 합니다.
-- Codex에서는 `/orca-dev` 대신 `$orca-dev`로 부릅니다. Codex가 구현을 맡아 끝까지 도는 것은 아직 확인하지 않았습니다. Codex를 리뷰어로 쓰는 것은 확인했습니다.
+- Python 3.9 이상과, 로그인한 `claude`, `codex`, `agy` 가운데 하나 이상이 필요합니다. 둘 이상이면 검증을 다른 회사의 모델이 합니다.
+- [Orca](https://github.com/stablyai/orca) 밖에서도 됩니다. Orca 안에서는 워크스페이스 카드에 지금 단계가 보입니다.
+- 이전 버전의 `independent-review`와 `next-run`은 이 스킬에 합쳤습니다. 설치돼 있으면 지웁니다.
 
 ## 알아 둘 것
 
-- 두 번째 리뷰 뒤에 고친 것은 리뷰어가 보지 않습니다. 세션이 재현 명령으로 확인하고, 어느 커밋이 그런지 보고에 적습니다.
-- 리뷰어가 파일을 고치지 못하게 막지는 않습니다. 추적하는 파일이 바뀌면 그 리뷰를 버립니다.
+- **세션은 화면 없이 돕니다.** `claude -p`, `codex exec`, `agy -p`로 띄우고, 로그인한 계정의 사용량을 씁니다. Orca의 채팅 목록에는 나오지 않습니다. 받은 글과 답은 기록 폴더의 `log/`에 있습니다.
+- **확인 스크립트는 macOS에서만 가둡니다.** 저장소와 임시 폴더 밖의 쓰기, `.git` 쓰기, 외부 네트워크를 막습니다. 다른 OS에서는 막지 않습니다.
+- **세션의 권한은 CLI마다 다릅니다.** Codex와 Antigravity는 각자의 샌드박스 안에서, Claude는 자동 승인 모드로 돕니다. Claude의 구현 세션은 네트워크를 쓰거나 저장소 밖에 쓸 수 있습니다.
+- **마지막 수정은 리뷰어가 보지 않습니다.** 확인 명령만 통과한 것입니다. 어느 커밋이 그런지 보고에 나옵니다.
+- **Codex 대화에서는 `$orca-dev`로 부르고, 실행 승인을 요청받습니다.** Codex의 샌드박스가 `.git`에 쓰는 것을 막기 때문입니다.
+- **해 본 것:** 세 CLI 각각으로 계획부터 검증까지 돌려 봤고, 부르는 대화는 Claude Code와 Codex에서 해 봤습니다. Antigravity 대화에서 부르는 것과 macOS 밖은 해 보지 않았습니다.
 
-## 여러 에이전트로 나누지 않는 이유
+## 참고한 것
 
-이전 버전은 Coordinator, Planner, Worker, Reviewer를 따로 띄웠습니다. 실제 작업 아홉 번의 Claude 사용량을 재 보니 비용의 61%가 조율에, 13%가 계획에 들었고, 코드를 쓴 Worker의 몫은 25%였습니다. 작업 하나에 든 비용은 한 세션이 혼자 끝낸 다른 작업들과 비슷했습니다.
+| 출처 | 가져온 것 |
+|---|---|
+| [obra/superpowers](https://github.com/obra/superpowers) | 계획에는 구현하는 쪽이 혼자 정할 수 없는 것만 적는다. 넘기는 것은 파일로 한다. 재확인은 고친 곳만 한 번 본다. |
+| [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) | 종료 코드 0은 끝났다는 증거가 아니다. 리뷰어에게 증거는 주고 해석은 주지 않는다. |
+| [pstack](https://github.com/backnotprop/pstack) | 역할마다 모델 한 줄. 확인에 실패했을 때만 더 비싼 모델로 올린다. 판정은 다른 회사의 모델이 한다. |
+| [mattpocock/skills](https://github.com/mattpocock/skills) | 확인 명령은 구현 전에 실패해야 한다. 작업은 하나가 기본이다. 사용자가 정할 일이면 기다리지 않고 끝낸다. |
+| [EveryInc/compound-engineering-plugin](https://github.com/EveryInc/compound-engineering-plugin) | 구현하는 세션은 커밋하지 않는다. |
+| [garrytan/gstack](https://github.com/garrytan/gstack) | 형식에 맞는 답이 없으면 실패다. 세션이 띄운 프로세스까지 정리한다. |
 
-필요했던 것은 분업이 아니라 독립된 판정이었습니다. 그래서 판정만 남겼습니다. 이전 버전은 [e9a6863](https://github.com/sjinie/orca-dev/tree/e9a6863)에서 볼 수 있습니다.
+지침에 옮겨 쓴 부분의 라이선스는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 있습니다.
+
+## 이전 버전과 비교
+
+- [`e9a6863`](https://github.com/sjinie/orca-dev/tree/e9a6863): Coordinator, Planner, Worker, Reviewer를 모델이 조율했습니다. 비용의 61%가 조율에 들었습니다.
+- [`8a302a3`](https://github.com/sjinie/orca-dev/tree/8a302a3): 한 세션이 계획과 구현을 하고 검증만 새 세션이 했습니다. 대화가 길어지고, 간단한 코드도 비싼 모델이 썼습니다.
+
+시험 저장소에서 같은 요청 둘을 한 대화에 이어서 맡겨 `8a302a3`과 견줬습니다. 한 번씩만 잰 값이고, 비용은 API 정가로 환산했습니다.
+
+| | `8a302a3` | 지금 |
+|---|---|---|
+| 지금 대화가 늘어난 양 | 44K 토큰 | 17K 토큰 |
+| 계획과 구현 | 대화와 합쳐 Opus $1.48 | Opus $0.35 + Haiku $0.04 |
+| 전체 비용 | $2.01 | $1.92 |
+| 보여 주지 않은 테스트 23개 | 모두 통과 | 모두 통과 |
+
+작은 저장소라 전체 비용은 비슷합니다. 지금 버전의 비용에서 가장 큰 몫($0.77)은 Opus로 연 대화 자체입니다. 이 대화는 요청과 결과를 전하기만 하므로 가벼운 모델로 열 수 있습니다. 다른 요청 하나를 Haiku로 연 대화에서 맡겨 보니 전체 비용이 $0.89에서 $0.38로 줄었습니다.

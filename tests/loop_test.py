@@ -2,7 +2,6 @@
 """loop.py의 규칙을 가짜 CLI로 확인한다. 모델은 부르지 않는다.   python3 tests/loop_test.py"""
 import json
 import os
-import shutil
 import signal
 import subprocess
 import sys
@@ -217,7 +216,7 @@ class Loop(unittest.TestCase):
         self.assertIn("형식이 틀림", self.calls()[2]["prompt"])
         self.assertEqual(self.log(), ["feat: good"])
 
-    @unittest.skipUnless(shutil.which("sandbox-exec"), "macOS에서만 막는다")
+    @unittest.skipIf(subprocess.run("sandbox-exec -p '(version 1)(allow default)' true", shell=True, capture_output=True).returncode, "macOS가 아니거나 이미 다른 샌드박스 안이다")
     def test_checks_run_behind_a_wall(self):
         outside = Path.home() / ".orca-dev-wall-test"  # 임시 폴더 안의 가짜 홈은 원래 쓸 수 있다
         self.addCleanup(outside.unlink, missing_ok=True)
