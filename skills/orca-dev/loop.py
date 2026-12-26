@@ -487,6 +487,9 @@ def run(agreed=False):
 
     for number, task in enumerate(plan["tasks"], 1):
         build(number, task)
+    if state.get("doing") and "리뷰" not in state["steps"] and unfinished():  # 하다 만 작업을 새 계획이 없앴다. 리뷰어는 커밋만 본다
+        stop(f"끝내지 못한 변경이 남았는데 이어받을 작업이 계획에 없다. 버리지 않고 두었다. 되돌릴지 살릴지 사용자에게 묻고, {again()}\n"
+             + git("status", "--short"))
     if head() == state["base"]:
         stop("바뀐 것이 없다. 리뷰할 커밋이 없다.")
     steps = state["steps"]
@@ -611,7 +614,7 @@ def start(command):
     state["steps"] = {step: r for step, r in state["steps"].items() if step.startswith("작업")}  # 달라진 코드는 리뷰도 처음부터 받는다
     RUN.save()
     if command:
-        plan = {**NO_PLAN, "outdated": json.loads(seen.read_text())["outdated"] if seen.exists() else [], "tasks": [
+        plan = {**(json.loads(seen.read_text()) if seen.exists() else NO_PLAN), "questions": [], "tasks": [
             {"title": RUN.dir.name, "tier": "light", "files": [], "do": "요청 전체를 구현한다.", "check": keep(command, 1)}]}
         ok, out = check(plan["tasks"][0]["check"])
         if ok and not state.get("doing"):

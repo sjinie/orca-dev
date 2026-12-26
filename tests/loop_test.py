@@ -297,6 +297,17 @@ class Loop(unittest.TestCase):
         self.loop("start", "monthly", "--check", "test -f menu")
         self.assertIn("- 통과: 제목\n- 통과: JSON\n- 통과: monthly", self.loop("run"))
 
+    def test_small_job_keeps_the_suite_and_decisions_of_the_plan(self):
+        self.start(plan(task("하나", "grep -q one code.txt"), task("둘", "false", "heavy"), suite="grep -q base code.txt"),
+                   built("echo one >> code.txt"), built("", blocked="무엇?"))
+        self.loop("run", code=1)
+        self.said = "둘 대신 개수를 보여 줘"
+        self.answers(built("printf 'one\\ncount\\n' > code.txt"), built("echo base >> code.txt"), reviewed("버그"), fixed("echo fix >> code.txt"), reviewed())
+        self.assertIn("계획이 정한 것", self.loop("start", "monthly", "--check", "grep -q count code.txt"))
+        self.assertIn("- 통과: 저장소의 검사 `grep -q base code.txt`", self.loop("run"))
+        self.assertIn("grep -q base code.txt", self.calls()[4]["prompt"])  # 전체 검사를 깬 것은 커밋하지 않고 다시 맡긴다
+        self.assertIn("계획이 정한 것", self.calls()[6]["prompt"])
+
     def test_repository_path_with_a_space(self):
         self.repo = self.repo.rename(self.home / "my project")
         self.start({**plan(task("하나", "DRAFTS/1.sh")), "do": "echo grep -q one code.txt > DRAFTS/1.sh"}, built("echo one >> code.txt"), reviewed())
@@ -425,6 +436,30 @@ class Loop(unittest.TestCase):
         self.loop("run")
         self.assertRegex(self.calls()[-1]["prompt"], r"\+one\n\+two")
         self.assertNotIn("이번은 재확인이다", self.calls()[-1]["prompt"])
+
+    def test_unfinished_change_without_a_task_stops_before_the_review(self):
+        blocked = {"blocked": "무엇?"}
+        stopped = {"작업": [built("echo partial >> code.txt; touch part.txt", **blocked)],
+                   "수정": [built("echo two >> code.txt"), reviewed("버그"), {"do": "echo partial >> code.txt", "answer": {**fixed("")["answer"], **blocked}}]}
+        for step, turns in stopped.items():
+            with self.subTest(step):
+                self.said = f"{step}까지"
+                self.start(plan(task("하나", "grep -q one code.txt"), task("둘", "grep -q two code.txt", "heavy")), built("echo one >> code.txt"), *turns)
+                self.loop("run", code=1)
+                self.said = "하나만 남겨"
+                self.start(plan(), reviewed())
+                before = len(self.calls())
+                out = self.loop("run", code=1)
+                self.assertIn("끝내지 못한 변경", out)
+                self.assertIn("`start monthly`", out)
+                self.assertEqual(len(self.calls()), before)
+                self.assertIn("partial", (self.repo / "code.txt").read_text())  # 임의로 버리지 않는다
+                self.said = "남은 변경은 되돌려"
+                self.start(plan(task("되돌리기", "! grep -q partial code.txt")), built("git checkout -q code.txt; rm -f part.txt"), reviewed())
+                self.assertIn("끝남", self.loop("run"))
+                self.assertEqual(self.git("status", "--porcelain"), "")
+                self.git("switch", "-q", "main")
+                self.git("branch", "-qD", "monthly")
 
     def test_review_that_touches_code_is_thrown_away(self):
         self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), reviewed(do="echo x >> code.txt"))
