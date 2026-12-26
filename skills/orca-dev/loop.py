@@ -695,6 +695,7 @@ def main():
         elif args.command == "review":
             base = args.base or default_branch() or stop("기준을 찾지 못했다. 기준 브랜치나 커밋을 함께 준다.")
             RUN.state.update(base=git("merge-base", "HEAD", base), untracked=sorted(untracked()))
+            RUN.save()
             RUN.write("plan.json", {**NO_PLAN, "suite": args.check})
             run()
         else:

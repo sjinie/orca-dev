@@ -440,7 +440,10 @@ class Loop(unittest.TestCase):
         self.git("commit", "-qam", "feat: mine")
         self.loop("start", "monthly", "--check", "true", code=1)  # 같은 이름의 계획이 실패했어도 리뷰는 된다
         self.answers(reviewed("버그"), fixed("echo two >> code.txt"), reviewed())
-        self.assertIn("버그", self.loop("review", "monthly", "--check", "test -f code.txt"))
+        self.put("code.txt", "고치던 것")
+        self.loop("review", "monthly", "--check", "test -f code.txt", code=1)
+        self.git("checkout", "-q", "code.txt")
+        self.assertIn("버그", self.loop("run"))  # 시작하다 막혀도 기준을 잃지 않는다
         self.assertIn("+one", self.calls()[0]["prompt"])
         self.assertEqual(self.log(), ["feat: mine", "fix: x"])
 
