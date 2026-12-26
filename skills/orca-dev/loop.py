@@ -3,7 +3,7 @@
 전달, 확인 명령 실행, 커밋, 기록은 이 스크립트가 한다.
 
   loop.py start <요청 파일>            계획을 세운다. 요청을 고쳤으면 다시 부른다
-      --check <명령>                   이 명령이 판정할 작은 일. 계획 세션 없이 시작한다
+      --check <명령이나 스크립트 파일>  이것으로 판정할 작은 일. 계획 세션 없이 시작한다
   loop.py run                          남은 단계를 끝까지 한다. 끊기면 다시 부른다
   loop.py review <요청 파일> [기준]    이미 커밋한 변경을 리뷰하고 고친다
       --check <명령>                   저장소의 검사 명령
@@ -303,6 +303,16 @@ def call(command):
     return f"bash -e {command}" if command.startswith(f"{RUN.dir}/") else command
 
 
+def keep(command, number):
+    """임시 폴더의 스크립트로 준 확인 명령은 돌려 본 그대로 기록 폴더에 옮겨 둔다."""
+    file = re.fullmatch(r"(?:bash (?:-\w+ )*)?(/\S+)", command.strip())
+    if not file or not os.path.isfile(file[1]) or file[1].startswith(f"{ROOT}/"):
+        return command
+    kept = RUN.dir / f"check-{RUN.state['plans']}-{number}.sh"
+    shutil.copyfile(file[1], kept)
+    return str(kept)
+
+
 def check(command):
     """(통과했는지, 출력의 끝). 명령도 코드도 모델이 쓴 것이라 벽 안에서 돌린다."""
     code, out, err = execute([*wall(), "/bin/bash", "-e", "-c", call(command)], "", CHECK_LIMIT, RUN.dir / "check")
@@ -558,22 +568,21 @@ def start(command):
     RUN.save()
     if command:
         plan = {"questions": [], "decisions": [], "suite": "", "later": [], "tasks": [
-            {"title": RUN.dir.name, "tier": "light", "files": [], "do": "요청 전체를 구현한다.", "check": command}]}
-        ok, out = check(command)
-        print(f"확인 명령은 지금 {'통과한다' if ok else '실패한다'}. 구현이 없어서 실패한 것이 아니면 명령을 고쳐 start를 다시 부른다.\n{out}\n")
+            {"title": RUN.dir.name, "tier": "light", "files": [], "do": "요청 전체를 구현한다.", "check": keep(command, 1)}]}
+        ok, out = check(plan["tasks"][0]["check"])
+        if ok and not state.get("doing"):
+            stop(f"확인 명령이 지금도 통과해서 판정에 쓸 수 없다. 구현하기 전에는 실패하는 명령으로 다시 부른다.\n{out}")
+        if not ok:
+            print(f"확인 명령은 지금 이렇게 실패한다. 구현이 없어서가 아니면 명령을 고쳐 start를 다시 부른다.\n{out}\n")
     else:
         at, before = head(), dirty()
         done = [f"{r['title']} ({r['commit'][:9]})" for r in state["steps"].values() if r.get("title") and r["commit"]]
         with tempfile.TemporaryDirectory(prefix="orca-dev-") as drafts:  # 기록 폴더는 .git 안이라 샌드박스가 있는 CLI는 쓰지 못한다
-            drafts = os.path.realpath(drafts)
             plan, _ = ask("plan", "계획", prompt(
                 "plan", f"## 사용자의 요청\n\n{RUN.request}", done and f"이미 커밋된 작업. 남은 것만 계획한다:\n{bullets(done)}",
-                f"확인 스크립트를 쓸 폴더: {drafts}"), PLAN)
+                f"확인 스크립트를 쓸 폴더: {os.path.realpath(drafts)}"), PLAN)
             for number, task in enumerate(plan["tasks"], 1):
-                written = re.search(re.escape(drafts) + r"/[\w./-]+", task["check"])
-                if written:
-                    task["check"] = f"{RUN.dir}/check-{state['plans']}-{number}.sh"
-                    shutil.copyfile(written.group(), task["check"])
+                task["check"] = keep(task["check"], number)
         if (head(), dirty()) != (at, before):
             stop(f"계획하는 세션이 작업 폴더를 바꿨다. 이 계획은 쓰지 않는다.\n{dirty()}")
     RUN.write("plan.json", plan)

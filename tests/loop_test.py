@@ -142,10 +142,30 @@ class Loop(unittest.TestCase):
     def test_small_job_skips_planner(self):
         self.answers(built("echo one >> code.txt"), reviewed())
         out = self.loop("start", str(self.request), "--check", "echo 아직 없음; grep -q one code.txt")
-        self.assertIn("지금 실패한다", out)
+        self.assertIn("이렇게 실패한다", out)
         self.assertIn("아직 없음", out)  # 명령이 틀려서 실패한 것인지 세션을 띄우기 전에 안다
         self.loop("run")
         self.assertEqual([c["cli"] for c in self.calls()], ["claude", "codex"])
+
+    def test_small_job_keeps_its_check_script(self):
+        script = self.home / "check.sh"
+        script.write_text("echo ok: 원래 있던 것\n")
+        self.assertIn("판정에 쓸 수 없다", self.loop("start", str(self.request), "--check", f"bash {script}", code=1))
+        script.write_text("grep -q one code.txt\n")
+        self.answers(built("echo one >> code.txt"), reviewed())
+        self.loop("start", str(self.request), "--check", f"bash {script}")
+        script.unlink()  # 임시 폴더는 이어 할 때 없을 수 있다
+        self.loop("run")
+        self.assertIn("```bash\ngrep -q one code.txt", self.calls()[1]["prompt"])
+
+    def test_wrong_check_can_be_replaced_after_the_work_is_done(self):
+        self.answers(built("echo one >> code.txt", blocked="그런 명령이 없다"), built("", blocked="그런 명령이 없다"))
+        self.loop("start", str(self.request), "--check", "no-such-command")
+        self.assertIn("확인 명령이 틀렸으면", self.loop("run", code=1))
+        self.answers(built(""), reviewed())
+        self.loop("start", str(self.request), "--check", "grep -q one code.txt")
+        self.loop("run")
+        self.assertEqual(self.log(), ["feat: x"])
 
     def test_sandboxed_chat_is_told_what_to_do(self):
         (self.repo / ".git").chmod(0o555)
