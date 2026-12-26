@@ -93,7 +93,7 @@ ln -s ../../.agents/skills/orca-dev ~/.claude/skills/orca-dev
 - [`e9a6863`](https://github.com/sjinie/orca-dev/tree/e9a6863): Coordinator, Planner, Worker, Reviewer를 모델이 조율했습니다. 비용의 61%가 조율에 들었습니다.
 - [`8a302a3`](https://github.com/sjinie/orca-dev/tree/8a302a3): 한 세션이 계획과 구현을 하고 검증만 새 세션이 했습니다. 대화가 길어지고, 간단한 코드도 비싼 모델이 썼습니다.
 
-시험 저장소에서 같은 요청 둘을 한 대화에 이어서 맡겨 `8a302a3`과 견줬습니다. 한 번씩만 잰 값이고, 비용은 API 정가로 환산했습니다.
+시험 저장소에서 같은 요청 둘을 한 대화에 이어서 맡겨 `8a302a3`과 견줬습니다. 한 번씩만 잰 값이고, 비용은 API 정가로 환산했습니다. `8a302a3`의 대화가 설정에 따라 부른 advisor의 비용은 뺐습니다.
 
 | | `8a302a3` | 지금 |
 |---|---|---|
