@@ -2,19 +2,22 @@
 """계획, 구현, 검증을 서로의 대화를 모르는 새 세션에 차례로 맡긴다.
 전달, 확인 명령 실행, 커밋, 기록은 이 스크립트가 한다.
 
-  loop.py start <요청 파일>            계획을 세운다. 요청을 고쳤으면 다시 부른다
+  loop.py start <이름>                  계획을 세운다. 같은 이름으로 다시 부르면 요청에 이어 적고 다시 세운다
       --check <명령이나 스크립트 파일>  이것으로 판정할 작은 일. 계획 세션 없이 시작한다
   loop.py run                          남은 단계를 끝까지 한다. 끊기면 다시 부른다
-  loop.py review <요청 파일> [기준]    이미 커밋한 변경을 리뷰하고 고친다
+  loop.py review <이름> [기준]          이미 커밋한 변경을 리뷰하고 고친다
       --check <명령>                   저장소의 검사 명령
   loop.py status                       어디까지 했는지
   loop.py models                       단계마다 누가 맡는지
+
+start와 review는 사용자의 말을 표준 입력으로 받는다.
 """
 import argparse
 import fcntl
 import json
 import os
 import re
+import select
 import shlex
 import shutil
 import signal
@@ -505,7 +508,7 @@ def wrong_check():
 
 
 def again():
-    return f"사용자의 답을 {RUN.dir}/request.md에 그대로 덧붙이고 그 파일로 start를 다시 부른다."
+    return f"사용자의 답만 표준 입력으로 넘겨 `start {RUN.dir.name}`을 다시 부른다. 요청에 이어 적고 다시 계획한다."
 
 
 def proof(command, name):
@@ -540,7 +543,7 @@ def report():
         "고친 것": [f for r in repairs for f in r["fixed"]],
         "고치지 않은 지적과 이유": [f"{d['title']}: {d['reason']}" for r in repairs for d in r["declined"]],
         "리뷰어가 보지 않은 커밋": unseen,
-        "구현하며 정한 것": [d for r in built for d in r["decisions"]],
+        "요청에 없어 정한 것": plan["decisions"] + [d for r in built for d in r["decisions"]],
         "리뷰어가 사용자에게 알리는 것": [t for r in reviews for t in r["tell_user"]],
         "확인하지 못한 것": [t for r in reviews for t in r["not_checked"]],
         "이번에 하지 않은 것": plan["later"],
@@ -561,15 +564,21 @@ def lock():
         return None
 
 
-def open_run(file, fresh=False):
-    """요청 파일의 일을 연다. 끝나지 않은 같은 이름의 일이 있으면 이어받고, 끝난 일은 옆으로 옮긴다."""
+def heard():
+    """표준 입력으로 넘겨받은 사용자의 말. 열려 있기만 하고 아무것도 오지 않으면 기다리지 않는다."""
+    ready = not sys.stdin.isatty() and select.select([sys.stdin], [], [], 3)[0]
+    return sys.stdin.read().strip() if ready else ""
+
+
+def open_run(name, fresh=False):
+    """이 이름의 일을 연다. 끝나지 않은 일이면 넘겨받은 말을 요청에 이어 적고, 끝난 일은 옆으로 옮기고 새로 시작한다."""
     global RUN
-    file = Path(file).resolve()
-    text = file.read_text().strip() if file.is_file() else ""
-    if not text:
-        stop(f"요청 파일이 없거나 비었다: {file}")
-    name = re.sub(r"[^\w.-]+", "-", file.parent.name if file.name == "request.md" else file.stem).strip("-.")
+    name, said = re.sub(r"[^\w.-]+", "-", name).strip("-."), heard()
     folder = RECORDS / name
+    file = folder / "request.md"
+    request = file.read_text().strip() if name and file.exists() else ""
+    if not name or not (said or request):
+        stop("이름과 사용자의 말이 필요하다. 말은 표준 입력으로 넘긴다: start <이름> <<'END_OF_REQUEST'")
     folder.mkdir(parents=True, exist_ok=True)
     RUN = Run(folder)
     held = lock() or stop(f"{name}은 이미 돌고 있다. status로 본다.")
@@ -578,7 +587,8 @@ def open_run(file, fresh=False):
         folder.mkdir()
         RUN = Run(folder)
         held = lock()
-    RUN.write("request.md", text + "\n")
+        request = "" if said else request
+    RUN.write("request.md", said if request in said else f"{request}\n\n{said}".strip())
     (RECORDS / ".current").write_text(name)
     return held
 
@@ -634,12 +644,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True, metavar="명령")
     p = sub.add_parser("start")
-    p.add_argument("request")
+    p.add_argument("name")
     p.add_argument("--check", default="")
     p = sub.add_parser("run")
     p.add_argument("--agreed", action="store_true")
     p = sub.add_parser("review")
-    p.add_argument("request")
+    p.add_argument("name")
     p.add_argument("base", nargs="?")
     p.add_argument("--check", default="")
     sub.add_parser("status")
@@ -658,7 +668,7 @@ def main():
         signal.signal(name, lambda *_: sys.exit(143))  # execute의 finally가 띄운 세션을 끝낸다
 
     if args.command in ("start", "review"):
-        held = open_run(args.request, fresh=args.command == "review")
+        held = open_run(args.name, fresh=args.command == "review")
     elif (RECORDS / ".current").exists():
         RUN = Run(RECORDS / (RECORDS / ".current").read_text())
         if args.command == "status":

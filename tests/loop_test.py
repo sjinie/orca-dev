@@ -82,8 +82,7 @@ class Loop(unittest.TestCase):
         self.put("code.txt", "base\n")
         self.git("add", ".")
         self.git("commit", "-qm", "base")
-        self.request = self.home / "monthly.md"
-        self.request.write_text("합계를 보여 줘\n")
+        self.said = "합계를 보여 줘"
 
     def put(self, name, text):
         (self.repo / name).write_text(text)
@@ -106,13 +105,14 @@ class Loop(unittest.TestCase):
         return [json.loads(f.read_text()) for f in sorted((self.home / "calls").iterdir())]
 
     def loop(self, *args, code=0, **env):
-        done = subprocess.run([LOOP, *args], cwd=self.repo, env={**self.env, **env}, capture_output=True, text=True)
+        said = self.said if args[0] in ("start", "review") else ""
+        done = subprocess.run([LOOP, *args], cwd=self.repo, env={**self.env, **env}, input=said, capture_output=True, text=True)
         self.assertEqual(done.returncode, code, done.stdout + done.stderr)
         return done.stdout + done.stderr
 
     def start(self, *turns):
         self.answers(*turns)
-        return self.loop("start", str(self.request))
+        return self.loop("start", "monthly")
 
     def log(self):
         return self.git("log", "--reverse", "--format=%s", "main..HEAD").splitlines()
@@ -132,7 +132,7 @@ class Loop(unittest.TestCase):
         self.assertEqual(self.git("status", "--porcelain"), "?? note.txt")  # 새 파일은 커밋하고 사용자의 파일은 그대로 둔다
         self.assertEqual([c["cli"] for c in self.calls()], ["claude", "claude", "claude", "codex"])
         self.assertEqual([c["argv"][1] for c in self.calls()[:3]], ["opus", "haiku", "opus"])
-        for text in ("하나 [claude haiku]: 바꿈", "구현이 정한 것", "드문 것", "계획 2K, 작업 3K, 리뷰 2K"):
+        for text in ("하나 [claude haiku]: 바꿈", "계획이 정한 것", "구현이 정한 것", "드문 것", "계획 2K, 작업 3K, 리뷰 2K"):
             self.assertIn(text, out)
         self.assertEqual(self.loop("run").count("feat"), 0)  # 끝난 일은 다시 하지 않는다
         self.assertEqual(len(self.calls()), 4)
@@ -151,7 +151,7 @@ class Loop(unittest.TestCase):
 
     def test_small_job_skips_planner(self):
         self.answers(built("echo one >> code.txt"), reviewed())
-        out = self.loop("start", str(self.request), "--check", "echo 아직 없음; grep -q one code.txt")
+        out = self.loop("start", "monthly", "--check", "echo 아직 없음; grep -q one code.txt")
         self.assertIn("이렇게 실패한다", out)
         self.assertIn("아직 없음", out)  # 명령이 틀려서 실패한 것인지 세션을 띄우기 전에 안다
         self.loop("run")
@@ -160,27 +160,27 @@ class Loop(unittest.TestCase):
     def test_small_job_keeps_its_check_script(self):
         script = self.home / "check.sh"
         script.write_text("echo ok: 원래 있던 것\n")
-        self.assertIn("판정에 쓸 수 없다", self.loop("start", str(self.request), "--check", f"bash {script}", code=1))
+        self.assertIn("판정에 쓸 수 없다", self.loop("start", "monthly", "--check", f"bash {script}", code=1))
         script.write_text("grep -q one code.txt\n")
         self.answers(built("echo one >> code.txt"), reviewed())
-        self.loop("start", str(self.request), "--check", f"bash {script}")
+        self.loop("start", "monthly", "--check", f"bash {script}")
         script.unlink()  # 임시 폴더는 이어 할 때 없을 수 있다
         self.loop("run")
         self.assertIn("```bash\ngrep -q one code.txt", self.calls()[1]["prompt"])
 
     def test_wrong_check_can_be_replaced_after_the_work_is_done(self):
         self.answers(built("echo one >> code.txt", blocked="그런 명령이 없다"), built("", blocked="그런 명령이 없다"))
-        self.loop("start", str(self.request), "--check", "no-such-command")
+        self.loop("start", "monthly", "--check", "no-such-command")
         self.assertIn("확인 명령이 틀렸으면", self.loop("run", code=1))
         self.answers(built(""), reviewed())
-        self.loop("start", str(self.request), "--check", "grep -q one code.txt")
+        self.loop("start", "monthly", "--check", "grep -q one code.txt")
         self.loop("run")
         self.assertEqual(self.log(), ["feat: x"])
 
     def test_sandboxed_chat_is_told_what_to_do(self):
         (self.repo / ".git").chmod(0o555)
         self.addCleanup((self.repo / ".git").chmod, 0o755)
-        self.assertIn("샌드박스 밖에서", self.loop("start", str(self.request), code=1))
+        self.assertIn("샌드박스 밖에서", self.loop("start", "monthly", code=1))
 
     # ── 확인 명령이 판정한다 ──
 
@@ -275,7 +275,7 @@ class Loop(unittest.TestCase):
     @unittest.skipIf(sys.platform != "darwin", "macOS가 아니다")
     def test_check_does_not_run_without_a_wall(self):
         self.script("bin/sandbox-exec", "echo 만들 수 없음 >&2; exit 71")
-        self.assertIn("만들 수 없음", self.loop("start", str(self.request), "--check", "touch probe; false", code=1))
+        self.assertIn("만들 수 없음", self.loop("start", "monthly", "--check", "touch probe; false", code=1))
         self.assertFalse((self.repo / "probe").exists())
 
     @unittest.skipIf(sys.platform != "darwin" or NESTED, "macOS가 아니거나 이미 다른 샌드박스 안이다")
@@ -347,18 +347,17 @@ class Loop(unittest.TestCase):
         self.start(plan(task("하나", "grep -q one code.txt")), built("", blocked="둘 중 무엇?"), built("echo half >> code.txt", blocked="사용자가 정해야 함"))
         self.assertIn("사용자가 정해야 함", self.loop("run", code=1))
         self.assertIn("둘 중 무엇?", self.calls()[2]["prompt"])
-        self.request.write_text("합계를 보여 줘\n\n왼쪽 것으로 해\n")
+        self.said = "왼쪽 것으로 해"
         self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), reviewed())
-        self.assertIn("왼쪽 것으로 해", self.calls()[-1]["prompt"])
+        self.assertIn("합계를 보여 줘\n\n왼쪽 것으로 해", self.calls()[-1]["prompt"])  # 답만 넘기면 요청에 이어 적는다
         self.loop("run")
         self.assertIn("왼쪽 것으로 해", self.calls()[-1]["prompt"])  # 리뷰어도 나중에 정한 것을 안다
 
     def test_agreed_answer_survives_replanning(self):
         self.start(plan(task("하나", "grep -q one code.txt", "heavy"), questions=[{"question": "빈 달?", "recommended": "안 보인다"}]), built("", blocked="모르겠다"))
-        kept = self.repo / ".git/orca-dev/monthly/request.md"
-        self.assertIn(str(kept), self.loop("run", "--agreed", code=1))
-        self.answers(plan(task("하나", "grep -q one code.txt")))
-        self.loop("start", str(kept))
+        self.assertIn("`start monthly`", self.loop("run", "--agreed", code=1))
+        self.said = ""  # 할 말 없이 다시 계획해도 요청은 그대로다
+        self.start(plan(task("하나", "grep -q one code.txt")))
         self.assertIn("빈 달? → 안 보인다", self.calls()[-1]["prompt"])
 
     # ── 리뷰 ──
@@ -394,7 +393,7 @@ class Loop(unittest.TestCase):
         self.put("code.txt", "one\n")
         self.git("commit", "-qam", "feat: mine")
         self.answers(reviewed("버그"), fixed("echo two >> code.txt"), reviewed())
-        self.assertIn("버그", self.loop("review", str(self.request), "--check", "test -f code.txt"))
+        self.assertIn("버그", self.loop("review", "monthly", "--check", "test -f code.txt"))
         self.assertIn("+one", self.calls()[0]["prompt"])
         self.assertEqual(self.log(), ["feat: mine", "fix: x"])
 
@@ -404,7 +403,7 @@ class Loop(unittest.TestCase):
         self.git("commit", "-qam", "feat: mine")
         self.answers(reviewed(), reviewed())
         for _ in range(2):  # 같은 요청으로 다시 리뷰하면 처음부터 새로 한다
-            self.assertIn("- 실패: 저장소의 검사 `false`", self.loop("review", str(self.request), "--check", "false"))
+            self.assertIn("- 실패: 저장소의 검사 `false`", self.loop("review", "monthly", "--check", "false"))
         self.assertIn("실패:\n```bash\nfalse", self.calls()[1]["prompt"])
 
     # ── 이어하기 ──
@@ -430,10 +429,11 @@ class Loop(unittest.TestCase):
     def test_next_request_starts_from_here(self):
         self.start(plan(task("하나", "grep -q one code.txt")), built("echo one >> code.txt"), reviewed())
         self.loop("run")
-        self.request.write_text("이제 평균도\n")
+        self.said = "이제 평균도"
         self.start(plan(task("평균", "grep -q avg code.txt")), built("echo avg >> code.txt"), reviewed())
         self.loop("run")
         self.assertNotIn("+one", self.calls()[-1]["prompt"])
+        self.assertNotIn("합계를 보여 줘", self.calls()[-1]["prompt"])
         self.assertIn("+avg", self.calls()[-1]["prompt"])
         self.assertEqual(self.git("branch", "--show-current"), "monthly")
 
@@ -445,9 +445,15 @@ class Loop(unittest.TestCase):
         self.start(plan(task("다른 일", "grep -q two code.txt")), built("echo two >> code.txt"), reviewed())
         self.assertIn("다른 일", self.loop("run"))
 
+    def test_start_without_a_request_does_not_wait_forever(self):
+        quiet, _ = os.pipe()
+        done = subprocess.run([LOOP, "start", "monthly"], cwd=self.repo, env=self.env, stdin=quiet, capture_output=True, text=True, timeout=20)
+        self.assertIn("표준 입력으로 넘긴다", done.stderr)
+        self.assertFalse((self.repo / ".git/orca-dev").exists())
+
     def test_own_changes_and_nested_calls_are_refused(self):
         self.put("code.txt", "사용자가 고치던 것")
-        self.assertIn("커밋하지 않은 변경", self.loop("start", str(self.request), code=1))
+        self.assertIn("커밋하지 않은 변경", self.loop("start", "monthly", code=1))
         self.assertIn("맡은 단계만", self.loop("status", code=1, ORCA_DEV_LOOP="1"))
         self.assertEqual(self.calls(), [])
 
