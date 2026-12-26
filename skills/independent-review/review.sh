@@ -42,7 +42,7 @@ ask() {
     claude)
       claude -p --permission-mode auto --setting-sources project --strict-mcp-config --tools Bash,Read \
         --output-format json --json-schema "$(cat "$here/findings.schema.json")" \
-        < "$state/prompt.md" 2> "$log" | jq '.structured_output // empty' > "$raw" || true ;;
+        < "$state/prompt.md" 2> "$log" | tee -a "$log" | jq '.structured_output // empty' > "$raw" || true ;;
     *) fail "REVIEWER는 codex나 claude다: $reviewer" ;;
   esac
 
